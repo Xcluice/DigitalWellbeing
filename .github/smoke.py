@@ -21,7 +21,8 @@ def nodes():
 
 def find(text, tries=10, scroll=False):
     for _ in range(tries):
-        for n in nodes():
+        # exact matches first, so a button wins over a sentence that mentions it
+        for n in sorted(nodes(), key=lambda n: n.get("text", "").lower() != text.lower()):
             if text.lower() in n.get("text", "").lower():
                 a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
                 return (a + c) // 2, (b + d) // 2, n.get("text")
