@@ -273,7 +273,14 @@ public class TimerService extends AccessibilityService {
                     for (Usage.Pack k : Usage.packs(c)) {
                         if (k.limit > 0 && k.pkgs.contains(p) && !Usage.packIgnored(c, k.id)) hit.add(k);
                     }
-                    if (!appOn && hit.isEmpty()) return;
+                    boolean reward = Study.isReward(c, p);
+                    if (!appOn && hit.isEmpty() && !reward) return;
+
+                    long earnLeft = Long.MAX_VALUE;
+                    if (reward) {
+                        earnLeft = Study.leftMs(c);
+                        if (earnLeft <= 0) { post(p, g, Study.LOCK); return; }
+                    }
 
                     Map<String, long[]> m = Usage.range(c,
                             Usage.midnight(Calendar.getInstance()).getTimeInMillis(), 1);
@@ -293,7 +300,7 @@ public class TimerService extends AccessibilityService {
                     if (appLeft <= 0) { post(p, g, null); return; }
                     if (packLeft <= 0) { post(p, g, packId); return; }
 
-                    long next = Math.min(Math.min(appLeft, packLeft), 30000) + 200;
+                    long next = Math.min(Math.min(Math.min(appLeft, packLeft), earnLeft), 30000) + 200;
                     h.postDelayed(new Runnable() {
                         @Override public void run() { if (g == gen) check(p, g); }
                     }, next);
