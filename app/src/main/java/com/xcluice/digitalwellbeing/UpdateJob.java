@@ -21,7 +21,7 @@ public class UpdateJob extends JobService {
                             new Intent(UpdateJob.this, MainActivity.class).putExtra("update", true)
                                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP),
                             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                    Notifs.post(UpdateJob.this, 11, Notifs.CH_UPD, "Digital Wellbeing update",
+                    Notifs.post(UpdateJob.this, 11, Notifs.CH_UPD, "StudyWellbeing update",
                             "Build " + i.build + " is ready. Tap to update inside the app.", pi);
                     sp.edit().putInt("upd_notified", i.build).apply();
                 } catch (Exception ignored) {

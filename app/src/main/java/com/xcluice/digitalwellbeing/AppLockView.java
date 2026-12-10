@@ -59,7 +59,8 @@ public class AppLockView extends FrameLayout {
         holder.setTag("holder");
 
         title = new TextView(c);
-        title.setText(pack != null ? pack.name + " pack is locked" : label + " timer is up");
+        final boolean study = Study.LOCK.equals(packId);
+        title.setText(study ? "Earn " + label + " first" : pack != null ? pack.name + " pack is locked" : label + " timer is up");
         title.setTextColor(th.text);
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
@@ -68,7 +69,9 @@ public class AppLockView extends FrameLayout {
         root.addView(title, tp);
 
         sub = new TextView(c);
-        sub.setText(pack != null
+        sub.setText(study
+                ? "You have no earned screen time left. Finish a study goal to unlock it."
+                : pack != null
                 ? "Your " + pack.pkgs.size() + " apps in this pack have used their combined limit of "
                         + Usage.fmtTotal(pack.limit * 60000L) + " today. The timer resets at midnight."
                 : "You've reached your daily limit of " + Usage.fmtTotal(lim * 60000L)
@@ -82,7 +85,7 @@ public class AppLockView extends FrameLayout {
         root.addView(sub, sp);
 
         close = new TextView(c);
-        close.setText("Close app");
+        close.setText(study ? "Open my goals" : "Close app");
         close.setTextColor(th.bg);
         close.setTextSize(15);
         close.setGravity(Gravity.CENTER);
@@ -92,7 +95,11 @@ public class AppLockView extends FrameLayout {
         close.setBackground(g);
         close.setPadding((int) (40 * d), (int) (13 * d), (int) (40 * d), (int) (13 * d));
         close.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) { closeIt(); }
+            @Override public void onClick(View v) {
+                closeIt();
+                if (study) getContext().startActivity(new android.content.Intent(getContext(), StudyActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
         });
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
         cp.topMargin = (int) (44 * d);
@@ -109,6 +116,7 @@ public class AppLockView extends FrameLayout {
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-2, -2);
         ip.topMargin = (int) (8 * d);
         root.addView(ignore, ip);
+        if (study) ignore.setVisibility(View.GONE); // earned time has no "ignore for today"
 
         addView(new Fx.Particles(c, th.text, 22), new LayoutParams(-1, -1));
         addView(root, new LayoutParams(-1, -1));
