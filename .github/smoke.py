@@ -70,6 +70,13 @@ def locked():
 open_clock()
 shot("2-locked")
 if not locked():
+    print("DIAG focus:", sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"))
+    print("DIAG a11y:", sh("dumpsys accessibility | grep -iE 'bound|enabled|crashed|binding|digitalwellbeing'"))
+    print("DIAG windows:", sh("dumpsys window windows | grep -E 'Window #|ty='"))
+    print("DIAG log:", adb("logcat", "-d", "-s", "AndroidRuntime:E", "ActivityTaskManager:I")[-5000:])
+    sh(f"am start -n {PKG}/.StudyActivity")
+    time.sleep(2)
+    print("DIAG home:", [n.get("text") for n in nodes() if n.get("text")])
     raise SystemExit("reward app was not locked")
 sh("input keyevent BACK")
 time.sleep(2)
