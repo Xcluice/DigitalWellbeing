@@ -73,7 +73,7 @@ public class StudyActivity extends Activity {
         col.addView(warnings);
 
         brain = new NeuralView(this, NeuralView.BRAIN, 96, th.text);
-        col.addView(brain, new LinearLayout.LayoutParams(-1, k.dp(300)));
+        col.addView(brain, new LinearLayout.LayoutParams(-1, k.dp(250)));
 
         streakTv = k.title("", 34);
         streakTv.setGravity(Gravity.CENTER);
@@ -99,6 +99,10 @@ public class StudyActivity extends Activity {
         wallet.addView(walletSub, k.margin(10));
         col.addView(wallet, k.margin(22));
 
+        col.addView(k.title("Goals", 24), k.margin(26));
+        goalList = k.column();
+        col.addView(goalList);
+
         View a1 = k.pill("Reward apps", false, new Runnable() {
             @Override public void run() { pickApps(); }
         });
@@ -111,15 +115,11 @@ public class StudyActivity extends Activity {
         View a4 = k.pill("Rules", false, new Runnable() {
             @Override public void run() { rules(); }
         });
-        col.addView(k.row(a1, a2), k.margin(12));
+        col.addView(k.row(a1, a2), k.margin(22));
         col.addView(k.row(a3, a4), k.margin(8));
 
         examList = k.column();
         col.addView(examList, k.margin(26));
-
-        col.addView(k.title("Goals", 24), k.margin(26));
-        goalList = k.column();
-        col.addView(goalList);
 
         focusBtn = k.pill("Start focus", true, new Runnable() {
             @Override public void run() { focusSetup(); }

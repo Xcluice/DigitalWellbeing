@@ -25,6 +25,8 @@ def find(text, tries=10, scroll=False):
         for n in sorted(nodes(), key=lambda n: n.get("text", "").lower() != text.lower()):
             if text.lower() in n.get("text", "").lower():
                 a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+                if scroll and (b + d) // 2 > 1980:
+                    continue
                 return (a + c) // 2, (b + d) // 2, n.get("text")
         if scroll:
             sh("input swipe 500 1500 500 900 300")
@@ -37,6 +39,13 @@ def tap(text, **kw):
     x, y, _ = find(text, **kw)
     sh(f"input tap {x} {y}")
     time.sleep(1.5)
+
+def home():
+    sh(f"am start -n {PKG}/.StudyActivity")
+    time.sleep(2)
+    for _ in range(4):
+        sh("input swipe 500 700 500 1900 150")
+    time.sleep(2)
 
 adb("install", "app/build/outputs/apk/release/app-release.apk")
 sh(f"appops set {PKG} GET_USAGE_STATS allow")
@@ -52,9 +61,9 @@ shot("1-home")
 tap("New goal")
 sh("input text Maths")
 tap("Add")
-find("Maths")
+find("Maths", scroll=True)
 
-tap("Reward apps")
+tap("Reward apps", scroll=True)
 tap("Clock", tries=25, scroll=True)
 tap("Save")
 # uiautomator pauses accessibility services while it reads the screen, so the lock is checked with dumpsys.
@@ -77,10 +86,11 @@ time.sleep(2)
 sh(f"am start -n {PKG}/.StudyActivity")
 
 time.sleep(200)  # 3 claimable minutes, which earns 1
-tap("Maths")
+home()
+tap("Maths", scroll=True)
 shot("3-time")
 tap("Done")
-find("Done in")
+find("Done in", scroll=True)
 time.sleep(2)
 shot("4-earned")
 
@@ -89,18 +99,13 @@ shot("5-unlocked")
 if locked():
     raise SystemExit("still locked after earning time")
 
-sh(f"am start -n {PKG}/.StudyActivity")
-time.sleep(2)
-tap("Screen time")
+home()
+tap("Screen time", scroll=True)
 find("Settings")
 shot("6-screen-time")
 tap("Settings")
 find("YouTube Shorts")
 shot("7-settings")
-
-def home():
-    sh(f"am start -S -n {PKG}/.StudyActivity")
-    time.sleep(4)
 
 # focus session: reward apps lock even with earned time, and holding the button ends it
 home()
@@ -120,6 +125,8 @@ sh(f"input swipe {x} {y + 175} {x} {y + 175} 3800")
 time.sleep(2)
 find("1 min")
 tap("Continue")
+time.sleep(2)
+home()
 find("day streak")
 
 # exams and insights
