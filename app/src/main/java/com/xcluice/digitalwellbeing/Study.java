@@ -140,6 +140,13 @@ final class Study {
                 .putLong("f_wall", System.currentTimeMillis()).apply();
     }
 
+    /** The goal the running session is for, or an empty string. */
+    static String focusTitle(Context c) {
+        long id = sp(c).getLong("f_goal", 0);
+        for (Goal g : goals(c)) if (g.id == id) return g.title;
+        return "";
+    }
+
     static boolean focusRunning(Context c) { return sp(c).getInt("f_min", 0) > 0; }
 
     static int focusPlanned(Context c) { return sp(c).getInt("f_min", 0); }

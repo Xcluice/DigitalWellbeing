@@ -68,4 +68,14 @@ final class StudyRules {
     static int focusMinutes(long elapsedMs, int plannedMin) {
         return (int) Math.max(0, Math.min(plannedMin, elapsedMs / 60000L));
     }
+
+    /** Study minutes still needed to reach the next level. */
+    static int toNextLevel(int totalMin) {
+        int need = 60;
+        while (totalMin >= need) {
+            totalMin -= need;
+            need += 60;
+        }
+        return need - totalMin;
+    }
 }

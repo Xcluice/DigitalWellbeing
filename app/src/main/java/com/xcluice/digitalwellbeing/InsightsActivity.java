@@ -10,14 +10,15 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
 
-/** Study history: this week, the last twelve weeks, and level progress. */
+/** Level first, then this week, the last twelve weeks, best day and total. */
 public class InsightsActivity extends Activity {
+    private Ui k;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Themes.T th = Themes.get(this);
-        Themes.applyWindow(this);
-        Ui ui = new Ui(this, th);
+        Ui.window(this, Ui.BG);
+        k = new Ui(this);
 
         int[] days = new int[84];
         int best = 0, weekSum = 0;
@@ -30,41 +31,57 @@ public class InsightsActivity extends Activity {
         String[] labels = new String[7];
         for (int i = 0; i < 7; i++) {
             week[i] = days[6 - i];
-            Calendar k = Calendar.getInstance();
-            k.add(Calendar.DAY_OF_YEAR, i - 6);
-            labels[i] = new SimpleDateFormat("EEE", Locale.getDefault()).format(k.getTime());
+            Calendar day = Calendar.getInstance();
+            day.add(Calendar.DAY_OF_YEAR, i - 6);
+            labels[i] = new SimpleDateFormat("EEEEE", Locale.getDefault()).format(day.getTime());
         }
 
-        LinearLayout col = ui.column();
-        col.setPadding(ui.dp(22), ui.dp(26), ui.dp(22), ui.dp(40));
-        col.addView(ui.title("Insights", 32));
-
+        LinearLayout col = k.column();
+        col.setPadding(k.dp(22), k.dp(26), k.dp(22), k.dp(32));
         int total = Study.total(this), level = StudyRules.level(total);
-        LinearLayout lv = ui.card();
-        lv.addView(ui.title("Level " + level + " · " + StudyRules.levelName(level), 22));
-        StudyViews.Bar bar = new StudyViews.Bar(this, th.div, StudyViews.AMBER);
-        lv.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(8)));
-        ((LinearLayout.LayoutParams) bar.getLayoutParams()).topMargin = ui.dp(14);
+
+        LinearLayout head = k.column();
+        head.addView(k.label("Level " + level));
+        head.addView(k.light(StudyRules.levelName(level), 34), k.margin(6));
+        StudyViews.Bar bar = new StudyViews.Bar(this, Ui.LINE, StudyViews.AMBER);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, k.dp(4));
+        bp.topMargin = k.dp(14);
+        head.addView(bar, bp);
         bar.set(StudyRules.levelProgress(total));
-        lv.addView(ui.text(fmt(total) + " studied in total", 13, th.sub), ui.margin(10));
-        col.addView(lv, ui.margin(18));
+        head.addView(k.text(fmt(StudyRules.toNextLevel(total)) + " to level " + (level + 1), 13, Ui.MUTED),
+                k.margin(10));
+        col.addView(head);
 
-        LinearLayout wk = ui.card();
-        wk.addView(ui.text("Last 7 days · " + fmt(weekSum), 14, th.sub));
-        wk.addView(new StudyViews.Week(this, th, week, labels, Study.target(this)),
-                new LinearLayout.LayoutParams(-1, ui.dp(190)));
-        col.addView(wk, ui.margin(14));
+        LinearLayout wk = k.card();
+        LinearLayout top = k.line();
+        top.addView(k.label("This week"), k.weight(0));
+        top.addView(k.text(fmt(weekSum), 13, Ui.TEXT));
+        wk.addView(top);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, k.dp(140));
+        wp.topMargin = k.dp(18);
+        wk.addView(new StudyViews.Week(this, week, labels, Study.target(this)), wp);
+        col.addView(wk, k.margin(22));
 
-        LinearLayout hm = ui.card();
-        hm.addView(ui.text("Last 12 weeks · best day " + fmt(best), 14, th.sub));
-        hm.addView(new StudyViews.Heat(this, th, days, Study.target(this)), ui.margin(12));
-        col.addView(hm, ui.margin(14));
+        LinearLayout hm = k.card();
+        hm.addView(k.label("12 weeks"));
+        hm.addView(new StudyViews.Heat(this, days, Study.target(this)), k.margin(14));
+        col.addView(hm, k.margin(12));
+
+        col.addView(k.row(stat("Best day", fmt(best)), stat("Total", fmt(total))), k.margin(12));
 
         ScrollView sv = new StretchScrollView(this);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setVerticalScrollBarEnabled(false);
         sv.addView(col);
         setContentView(sv);
-        for (int i = 0; i < col.getChildCount(); i++) Fx.rise(col.getChildAt(i), ui.dp(30), i * 90L, 450);
+        for (int i = 0; i < col.getChildCount(); i++) Fx.rise(col.getChildAt(i), k.dp(30), i * 90L, 450);
+    }
+
+    private View stat(String name, String value) {
+        LinearLayout c = k.card();
+        c.addView(k.label(name));
+        c.addView(k.light(value, 28), k.margin(10));
+        return c;
     }
 
     private static String fmt(int min) { return Usage.fmtShort(min * 60000L); }

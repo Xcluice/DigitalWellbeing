@@ -15,8 +15,8 @@ import java.util.Random;
 final class StudyViews {
     private StudyViews() {}
 
-    static final int AMBER = 0xFFE0A458;
-    static final int SAGE = 0xFF8DB596;
+    static final int AMBER = 0xFFD9B98A;
+    static final int SAGE = 0xFF9DB5A0;
 
     /** Thin animated progress bar. */
     static class Bar extends View {
@@ -56,20 +56,18 @@ final class StudyViews {
         }
     }
 
-    /** Seven bars that grow in one after another, with a dashed line at the daily target. */
+    /** Seven rounded bars that grow in one after another. Sage means the target was reached. */
     static class Week extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rf = new RectF();
         private final int[] mins;
         private final String[] labels;
         private final int target;
-        private final Themes.T th;
         private final float d;
         private float t;
 
-        Week(Context c, Themes.T th, int[] mins, String[] labels, int target) {
+        Week(Context c, int[] mins, String[] labels, int target) {
             super(c);
-            this.th = th;
             this.mins = mins;
             this.labels = labels;
             this.target = target;
@@ -92,22 +90,20 @@ final class StudyViews {
         @Override protected void onDraw(Canvas cv) {
             int max = target;
             for (int m : mins) max = Math.max(max, m);
-            float slot = getWidth() / (float) mins.length, bottom = getHeight() - 24 * d, top = 20 * d;
-            float ty = bottom - (bottom - top) * target / max;
-            p.setColor(th.grid);
-            for (float x = 0; x < getWidth(); x += 10 * d) cv.drawRect(x, ty, x + 5 * d, ty + d, p);
+            float gap = 12 * d, w = (getWidth() - gap * (mins.length - 1)) / mins.length;
+            float bottom = getHeight() - 22 * d;
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(11 * d);
             for (int i = 0; i < mins.length; i++) {
                 float grow = Math.max(0f, Math.min(1f, t * 1.8f - i * 0.12f));
-                float h = Math.max(4 * d, (bottom - top) * mins[i] / max * grow);
-                float cx = slot * i + slot / 2;
-                rf.set(cx - slot * 0.24f, bottom - h, cx + slot * 0.24f, bottom);
-                p.setColor(mins[i] >= target ? SAGE : mins[i] > 0 ? th.text : th.div);
-                cv.drawRoundRect(rf, 6 * d, 6 * d, p);
-                p.setColor(th.sub);
-                cv.drawText(labels[i], cx, getHeight() - 6 * d, p);
-                if (mins[i] > 0) cv.drawText(mins[i] + "m", cx, bottom - h - 6 * d, p);
+                float h = Math.max(8 * d, bottom * mins[i] / max * grow);
+                float x = i * (w + gap);
+                rf.set(x, bottom - h, x + w, bottom);
+                boolean today = i == mins.length - 1;
+                p.setColor(today ? Ui.TEXT : mins[i] >= target ? SAGE : 0xFF2F2F34);
+                cv.drawRoundRect(rf, 8 * d, 8 * d, p);
+                p.setColor(0xFF77767B);
+                cv.drawText(labels[i], x + w / 2, getHeight() - 4 * d, p);
             }
         }
     }
@@ -117,12 +113,10 @@ final class StudyViews {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int[] mins; // index 0 is today
         private final int target;
-        private final Themes.T th;
         private float t;
 
-        Heat(Context c, Themes.T th, int[] mins, int target) {
+        Heat(Context c, int[] mins, int target) {
             super(c);
-            this.th = th;
             this.mins = mins;
             this.target = target;
         }
@@ -152,9 +146,9 @@ final class StudyViews {
                 float cx = (pos / 7) * cell + cell / 2, cy = (pos % 7) * cell + cell / 2;
                 float show = Math.max(0f, Math.min(1f, t * 2f - pos / 84f));
                 float f = Math.min(1f, mins[i] / (float) target);
-                p.setColor(f >= 1f ? SAGE : mins[i] > 0 ? th.text : th.div);
+                p.setColor(f >= 1f ? SAGE : mins[i] > 0 ? Ui.TEXT : 0xFF222226);
                 if (mins[i] > 0 && f < 1f) p.setAlpha((int) (90 + 140 * f));
-                cv.drawCircle(cx, cy, cell * (0.18f + 0.18f * f) * show, p);
+                cv.drawCircle(cx, cy, cell * 0.34f * show, p);
             }
         }
     }

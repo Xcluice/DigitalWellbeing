@@ -6,47 +6,48 @@ import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
-import android.widget.CheckBox;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.NumberPicker;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Home screen: the brain, focus sessions, earned screen time, exams and today's goals. */
+/** Today: the neural sphere, earned time, the next exam and the goal list. */
 public class StudyActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private Themes.T th;
     private Ui k;
     private FrameLayout root;
-    private LinearLayout goalList, warnings, examList;
-    private NeuralView brain;
-    private StudyViews.Bar dayBar, walletBar;
-    private TextView streakTv, todayTv, walletTv, walletSub, focusBtn;
-    private int shownWallet;
+    private LinearLayout goalList, warnings;
+    private NeuralView orb;
+    private TextView dateTv, streakTv, bigTv, ofTv, walletTv, examLabel, examTv;
+    private StudyViews.Bar walletBar, examBar;
     private long seenIds, lastCheck;
 
     @Override
@@ -56,87 +57,114 @@ public class StudyActivity extends Activity {
             openGate();
             return;
         }
-        th = Themes.get(this);
-        Themes.applyWindow(this);
-        k = new Ui(this, th);
+        Ui.window(this, Ui.BG);
+        k = new Ui(this);
 
         root = new FrameLayout(this);
         ScrollView sv = new StretchScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout col = k.column();
-        col.setPadding(k.dp(20), k.dp(14), k.dp(20), k.dp(120));
+        col.setPadding(k.dp(22), k.dp(22), k.dp(22), k.dp(130));
         sv.addView(col);
         root.addView(sv);
+
+        // Header: date and title, streak chip, settings.
+        LinearLayout head = k.line();
+        LinearLayout names = k.column();
+        dateTv = k.label("");
+        names.addView(dateTv);
+        names.addView(k.light("Today", 25), k.margin(6));
+        head.addView(names, k.weight(0));
+        LinearLayout streak = k.line();
+        streak.setPadding(k.dp(12), 0, k.dp(12), 0);
+        streak.setBackground(k.outline(0, 0xFF26262A, 20));
+        View dot = new View(this);
+        dot.setBackground(k.round(StudyViews.AMBER, 4));
+        streak.addView(dot, new LinearLayout.LayoutParams(k.dp(7), k.dp(7)));
+        streakTv = k.text("", 13, Ui.TEXT);
+        streakTv.setPadding(k.dp(7), 0, 0, 0);
+        streak.addView(streakTv);
+        head.addView(streak, new LinearLayout.LayoutParams(-2, k.dp(36)));
+        FrameLayout gear = new FrameLayout(this);
+        gear.setBackground(k.outline(0, 0xFF26262A, 20));
+        gear.addView(new Ui.Icon(this, Ui.SETTINGS, Ui.TEXT, 18));
+        gear.setContentDescription("Settings");
+        k.tap(gear, new Runnable() {
+            @Override public void run() { menu(); }
+        });
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(k.dp(36), k.dp(36));
+        gp.leftMargin = k.dp(8);
+        head.addView(gear, gp);
+        col.addView(head);
 
         warnings = k.column();
         col.addView(warnings);
 
-        brain = new NeuralView(this, NeuralView.BRAIN, 96, th.text);
-        col.addView(brain, new LinearLayout.LayoutParams(-1, k.dp(250)));
+        // The sphere with today's minutes in the middle.
+        FrameLayout hero = new FrameLayout(this);
+        orb = new NeuralView(this, false);
+        hero.addView(orb, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout mid = k.column();
+        mid.setGravity(Gravity.CENTER_HORIZONTAL);
+        bigTv = k.light("", 56);
+        mid.addView(bigTv, new LinearLayout.LayoutParams(-2, -2));
+        ofTv = k.text("", 13, Ui.MUTED);
+        ofTv.setPadding(0, k.dp(6), 0, 0);
+        mid.addView(ofTv, new LinearLayout.LayoutParams(-2, -2));
+        hero.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, k.dp(290));
+        hp.setMargins(-k.dp(22), k.dp(6), -k.dp(22), 0);
+        col.addView(hero, hp);
 
-        streakTv = k.title("", 34);
-        streakTv.setGravity(Gravity.CENTER);
-        col.addView(streakTv);
-        todayTv = k.text("", 14, th.sub);
-        todayTv.setGravity(Gravity.CENTER);
-        col.addView(todayTv, k.margin(4));
-        dayBar = new StudyViews.Bar(this, th.div, StudyViews.SAGE);
-        LinearLayout.LayoutParams dbp = new LinearLayout.LayoutParams(k.dp(180), k.dp(6));
-        dbp.gravity = Gravity.CENTER_HORIZONTAL;
-        dbp.topMargin = k.dp(12);
-        col.addView(dayBar, dbp);
-
+        // Earned time and next exam.
         LinearLayout wallet = k.card();
-        wallet.addView(k.text("Earned screen time", 13, th.sub));
-        walletTv = k.title("0 min", 44);
-        wallet.addView(walletTv, k.margin(4));
-        walletBar = new StudyViews.Bar(this, th.div, StudyViews.AMBER);
-        LinearLayout.LayoutParams wbp = new LinearLayout.LayoutParams(-1, k.dp(6));
-        wbp.topMargin = k.dp(8);
-        wallet.addView(walletBar, wbp);
-        walletSub = k.text("", 13, th.sub);
-        wallet.addView(walletSub, k.margin(10));
-        col.addView(wallet, k.margin(22));
+        wallet.addView(k.label("Earned time"));
+        walletTv = k.light("0 min", 30);
+        wallet.addView(walletTv, k.margin(10));
+        walletBar = new StudyViews.Bar(this, Ui.LINE, StudyViews.AMBER);
+        wallet.addView(walletBar, thin());
+        k.tap(wallet, new Runnable() {
+            @Override public void run() { pickApps(); }
+        });
+        LinearLayout exam = k.card();
+        examLabel = k.label("Exam");
+        examLabel.setSingleLine(true);
+        examLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        exam.addView(examLabel);
+        examTv = k.light("", 30);
+        exam.addView(examTv, k.margin(10));
+        examBar = new StudyViews.Bar(this, Ui.LINE, StudyViews.SAGE);
+        exam.addView(examBar, thin());
+        k.tap(exam, new Runnable() {
+            @Override public void run() { examSheet(); }
+        });
+        LinearLayout cards = new LinearLayout(this);
+        cards.addView(wallet, k.weight(0));
+        cards.addView(exam, k.weight(10));
+        col.addView(cards);
 
-        col.addView(k.title("Goals", 24), k.margin(26));
+        LinearLayout goalHead = k.line();
+        goalHead.addView(k.label("Goals"), k.weight(0));
+        TextView add = k.text("+ Add", 13, Ui.MUTED);
+        add.setPadding(k.dp(16), k.dp(12), 0, k.dp(12));
+        k.tap(add, new Runnable() {
+            @Override public void run() { newGoal(); }
+        });
+        goalHead.addView(add);
+        col.addView(goalHead, k.margin(12));
         goalList = k.column();
         col.addView(goalList);
 
-        View a1 = k.pill("Reward apps", false, new Runnable() {
-            @Override public void run() { pickApps(); }
-        });
-        View a2 = k.pill("Insights", false, new Runnable() {
-            @Override public void run() { open(InsightsActivity.class); }
-        });
-        View a3 = k.pill("Screen time", false, new Runnable() {
-            @Override public void run() { open(MainActivity.class); }
-        });
-        View a4 = k.pill("Rules", false, new Runnable() {
-            @Override public void run() { rules(); }
-        });
-        col.addView(k.row(a1, a2), k.margin(22));
-        col.addView(k.row(a3, a4), k.margin(8));
-
-        examList = k.column();
-        col.addView(examList, k.margin(26));
-
-        focusBtn = k.pill("Start focus", true, new Runnable() {
-            @Override public void run() { focusSetup(); }
-        });
-        View add = k.pill("+  New goal", false, new Runnable() {
-            @Override public void run() { newGoal(); }
-        });
-        LinearLayout bottom = k.row(add, focusBtn);
-        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        bp.setMargins(k.dp(20), 0, k.dp(20), k.dp(20));
-        root.addView(bottom, bp);
+        View nav = nav();
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, k.dp(100), Gravity.BOTTOM);
+        np.setMargins(k.dp(18), 0, k.dp(18), k.dp(14));
+        root.addView(nav, np);
         setContentView(root);
 
-        Fx.rise(brain, k.dp(30), 0, 800);
-        Fx.rise(streakTv, k.dp(30), 150, 500);
-        Fx.rise(wallet, k.dp(40), 250, 500);
-        Fx.rise(bottom, k.dp(70), 350, 500);
+        Fx.rise(hero, k.dp(30), 0, 800);
+        Fx.rise(cards, k.dp(40), 180, 500);
+        Fx.rise(nav, k.dp(80), 300, 500);
 
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
@@ -147,11 +175,54 @@ public class StudyActivity extends Activity {
         }).start();
     }
 
+    private LinearLayout.LayoutParams thin() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, k.dp(4));
+        p.topMargin = k.dp(12);
+        return p;
+    }
+
+    /** Floating bar: Today, the big focus button, Insights. */
+    private View nav() {
+        FrameLayout box = new FrameLayout(this);
+        LinearLayout bar = k.line();
+        bar.setBackground(k.round(0xFF18181B, 33));
+        bar.addView(tab(Ui.TODAY, "Today", Ui.TEXT), k.weight(0));
+        bar.addView(new View(this), k.weight(0));
+        View insights = tab(Ui.BARS, "Insights", 0xFF77767B);
+        k.tap(insights, new Runnable() {
+            @Override public void run() { open(InsightsActivity.class); }
+        });
+        bar.addView(insights, k.weight(0));
+        box.addView(bar, new FrameLayout.LayoutParams(-1, k.dp(66), Gravity.BOTTOM));
+
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(k.round(Ui.BG, 40));
+        FrameLayout play = new FrameLayout(this);
+        play.setBackground(k.round(Ui.TEXT, 31));
+        play.addView(new Ui.Icon(this, Ui.PLAY, Ui.BG, 20));
+        play.setContentDescription("Start focus");
+        k.tap(play, new Runnable() {
+            @Override public void run() { focusSetup(0); }
+        });
+        ring.addView(play, new FrameLayout.LayoutParams(k.dp(62), k.dp(62), Gravity.CENTER));
+        box.addView(ring, new FrameLayout.LayoutParams(k.dp(76), k.dp(76), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        return box;
+    }
+
+    private View tab(int icon, String name, int color) {
+        LinearLayout t = k.column();
+        t.setGravity(Gravity.CENTER);
+        t.addView(new Ui.Icon(this, icon, color, 20), new LinearLayout.LayoutParams(k.dp(40), k.dp(22)));
+        TextView n = k.text(name, 11, color);
+        n.setGravity(Gravity.CENTER);
+        t.addView(n);
+        return t;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         if (isFinishing()) return;
-        if (Themes.get(this) != th) { recreate(); return; }
         Study.settleFocus(this);
         refresh();
         long[] r = Study.takeResult(this);
@@ -192,46 +263,59 @@ public class StudyActivity extends Activity {
 
     private void refresh() {
         int studied = Study.studied(this, Study.day(0)), target = Study.target(this);
-        int streak = Study.streak(this), level = StudyRules.level(Study.total(this));
-        // A faint core is always awake; the rest of the brain lights up with today's study.
-        brain.setLit(0.06f + 0.94f * studied / target);
-        streakTv.setText(streak == 1 ? "1 day streak" : streak + " day streak");
-        todayTv.setText(fmt(studied) + " of " + fmt(target) + " today  ·  " + StudyRules.levelName(level)
-                + " " + level);
-        dayBar.set(studied / (float) target);
-        focusBtn.setText(Study.focusRunning(this) ? "Return to focus" : "Start focus");
+        int streak = Study.streak(this);
+        dateTv.setText(new SimpleDateFormat("EEEE, d MMM", Locale.getDefault()).format(new Date()));
+        streakTv.setText(streak + " day streak");
+        // A small core is always awake; the rest of the sphere lights up with today's study.
+        orb.setLit(0.12f + 0.88f * studied / target);
+        if (studied < 60) bigTv.setText(unit(String.valueOf(studied), "m"));
+        else bigTv.setText(fmt(studied));
+        ofTv.setText("of " + (target == 60 ? "1 hour" : fmt(target)));
         warnings();
-        exams();
+        exam();
         goals();
         new Thread(new Runnable() {
             @Override public void run() {
                 final int left = (int) (Study.leftMs(StudyActivity.this) / 60000L);
-                final int used = (int) (Study.usedMs(StudyActivity.this) / 60000L);
                 ui.post(new Runnable() {
-                    @Override public void run() { wallet(left, used); }
+                    @Override public void run() {
+                        walletTv.setText(unit(String.valueOf(left), " min"));
+                        int earned = Study.earnedToday(StudyActivity.this);
+                        walletBar.set(earned == 0 ? 0 : left / (float) earned);
+                    }
                 });
             }
         }).start();
     }
 
-    private void wallet(int left, int used) {
-        Fx.countUp(walletTv, shownWallet, left, 700, " min");
-        shownWallet = left;
-        int earned = Study.earnedToday(this), n = Study.apps(this).size();
-        walletBar.set(earned == 0 ? 0 : left / (float) earned);
-        walletSub.setText(n == 0 ? "Pick reward apps to start locking them"
-                : "Earned " + earned + " · used " + used + " · "
-                        + n + (n == 1 ? " app" : " apps") + " locked behind goals");
+    /** A large number followed by a smaller unit. */
+    private static CharSequence unit(String number, String unit) {
+        SpannableString s = new SpannableString(number + unit);
+        s.setSpan(new RelativeSizeSpan(0.45f), number.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private void exam() {
+        List<Study.Exam> l = Study.exams(this);
+        if (l.isEmpty()) {
+            examLabel.setText("Exam");
+            examTv.setText(unit("+", " add"));
+            examBar.set(0);
+            return;
+        }
+        Study.Exam e = l.get(0);
+        examLabel.setText(e.name);
+        examTv.setText(e.daysLeft == 0 ? "Today" : unit(String.valueOf(e.daysLeft), e.daysLeft == 1 ? " day" : " days"));
+        examBar.set(1f - Math.min(60, e.daysLeft) / 60f);
     }
 
     private void warnings() {
         warnings.removeAllViews();
         if (!Usage.hasAccess(this)) {
-            warn("Allow usage access so earned time can be counted. Tap to open.",
-                    new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+            warn("Allow usage access to count earned time", new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
         }
         if (!serviceOn()) {
-            warn("Turn on \"App timers\" in Accessibility so reward apps can be locked. Tap to open.",
+            warn("Turn on \"App timers\" in Accessibility to lock apps",
                     new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         }
     }
@@ -243,55 +327,20 @@ public class StudyActivity extends Activity {
     }
 
     private void warn(String s, final Intent open) {
-        TextView t = k.text(s, 13, StudyViews.AMBER);
-        t.setPadding(k.dp(16), k.dp(13), k.dp(16), k.dp(13));
-        GradientDrawable g = k.round(0, 16);
-        g.setStroke(k.dp(1), StudyViews.AMBER);
-        t.setBackground(g);
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
+        LinearLayout row = k.line();
+        row.setPadding(k.dp(16), k.dp(13), k.dp(16), k.dp(13));
+        row.setBackground(k.round(Ui.CARD, 18));
+        View dot = new View(this);
+        dot.setBackground(k.round(StudyViews.AMBER, 4));
+        row.addView(dot, new LinearLayout.LayoutParams(k.dp(7), k.dp(7)));
+        row.addView(k.text(s, 13, Ui.TEXT), k.weight(12));
+        row.addView(k.text("›", 18, Ui.MUTED));
+        k.tap(row, new Runnable() {
+            @Override public void run() {
                 try { startActivity(open); } catch (Exception ignored) {}
             }
         });
-        warnings.addView(t, k.margin(8));
-    }
-
-    private void exams() {
-        examList.removeAllViews();
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(k.title("Exams", 24), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView add = k.text("+ Add exam", 14, th.sub);
-        add.setPadding(k.dp(10), k.dp(8), 0, k.dp(8));
-        add.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { newExam(); }
-        });
-        head.addView(add);
-        examList.addView(head);
-        for (final Study.Exam e : Study.exams(this)) {
-            LinearLayout card = k.card();
-            card.setOrientation(LinearLayout.HORIZONTAL);
-            card.setGravity(Gravity.CENTER_VERTICAL);
-            TextView days = k.title(String.valueOf(e.daysLeft), 40);
-            if (e.daysLeft <= 7) days.setTextColor(StudyViews.AMBER);
-            card.addView(days);
-            LinearLayout words = k.column();
-            words.addView(k.text(e.name, 17, th.text));
-            words.addView(k.text(e.daysLeft == 0 ? "Today. You've got this."
-                    : (e.daysLeft == 1 ? "day left" : "days left") + " · " + e.date, 12, th.sub), k.margin(3));
-            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
-            wp.leftMargin = k.dp(18);
-            card.addView(words, wp);
-            card.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override public boolean onLongClick(View v) {
-                    confirm("Remove exam?", e.name, "Remove", new Runnable() {
-                        @Override public void run() { Study.removeExam(StudyActivity.this, e.name, e.date); }
-                    });
-                    return true;
-                }
-            });
-            examList.addView(card, k.margin(10));
-        }
+        warnings.addView(row, k.margin(10));
     }
 
     private void goals() {
@@ -303,48 +352,50 @@ public class StudyActivity extends Activity {
             }
         });
         if (l.isEmpty()) {
-            goalList.addView(k.text("No goals yet. Add one, finish it, and earn your screen time.", 14, th.sub),
-                    k.margin(12));
+            goalList.addView(k.text("No goals yet. Tap + Add to set your first one.", 14, Ui.MUTED), k.margin(8));
             return;
         }
         long newest = seenIds;
         int i = 0;
         for (final Study.Goal g : l) {
             final boolean done = !g.doneDay.isEmpty();
-            LinearLayout row = k.card();
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout row = k.line();
+            row.setPadding(k.dp(2), k.dp(14), 0, k.dp(14));
 
-            TextView check = k.text(done ? "✓" : "", 16, th.bg);
-            check.setGravity(Gravity.CENTER);
-            GradientDrawable c = k.round(done ? StudyViews.SAGE : 0, 15);
-            c.setStroke(k.dp(2), done ? StudyViews.SAGE : th.grid);
-            check.setBackground(c);
-            row.addView(check, new LinearLayout.LayoutParams(k.dp(30), k.dp(30)));
+            FrameLayout ring = new FrameLayout(this);
+            ring.setBackground(done ? k.round(StudyViews.SAGE, 12) : k.outline(0, 0xFF55555B, 12));
+            if (done) ring.addView(new Ui.Icon(this, Ui.CHECK, Ui.BG, 16));
+            row.addView(ring, new LinearLayout.LayoutParams(k.dp(24), k.dp(24)));
 
             LinearLayout words = k.column();
-            words.addView(k.text(g.title, 16, done ? th.sub : th.text));
+            words.addView(k.text(g.title, 15, done ? 0xFF77767B : Ui.TEXT));
             words.addView(k.text(done ? "Done in " + fmt(g.spent)
-                    : g.spent > 0 ? fmt(g.spent) + " focused so far" : "Tap when finished", 12, th.sub), k.margin(5));
-            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
-            wp.leftMargin = k.dp(14);
-            row.addView(words, wp);
+                    : g.spent > 0 ? fmt(g.spent) + " focused" : "Not started", 13, Ui.MUTED), k.margin(3));
+            row.addView(words, k.weight(14));
 
             if (!done) {
-                row.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { finishGoal(g); }
+                FrameLayout go = new FrameLayout(this);
+                go.setBackground(k.round(0xFF1D1D20, 17));
+                go.addView(new Ui.Icon(this, Ui.PLAY, Ui.TEXT, 12));
+                go.setContentDescription("Focus on " + g.title);
+                k.tap(go, new Runnable() {
+                    @Override public void run() { focusSetup(g.id); }
+                });
+                row.addView(go, new LinearLayout.LayoutParams(k.dp(34), k.dp(34)));
+                k.tap(row, new Runnable() {
+                    @Override public void run() { finishGoal(g); }
                 });
                 row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View v) {
-                        confirm("Delete goal?", g.title, "Delete", new Runnable() {
-                            @Override public void run() { Study.delete(StudyActivity.this, g.id); }
-                        });
+                        deleteGoal(g);
                         return true;
                     }
                 });
-                Fx.press(row);
             }
-            goalList.addView(row, k.margin(10));
+            goalList.addView(row);
+            View line = new View(this);
+            line.setBackgroundColor(0xFF1D1D20);
+            goalList.addView(line, new LinearLayout.LayoutParams(-1, k.dp(1)));
             // Only goals that weren't on screen before slide in.
             if (g.id > seenIds) Fx.rise(row, k.dp(24), 60L * i++, 380);
             newest = Math.max(newest, g.id);
@@ -354,33 +405,36 @@ public class StudyActivity extends Activity {
 
     // ---- Sheets
 
+    private void deleteGoal(final Study.Goal g) {
+        final Dialog[] dg = new Dialog[1];
+        View ok = k.button("Delete", true, new Runnable() {
+            @Override public void run() {
+                dg[0].dismiss();
+                Study.delete(StudyActivity.this, g.id);
+                refresh();
+            }
+        });
+        dg[0] = k.sheet("Delete goal?", g.title, ok);
+    }
+
     private EditText input(String hint) {
         EditText in = new EditText(this);
         in.setHint(hint);
         in.setSingleLine(true);
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         in.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
-        in.setTextColor(th.text);
-        in.setHintTextColor(th.sub);
+        in.setTextColor(Ui.TEXT);
+        in.setHintTextColor(Ui.MUTED);
+        in.setTextSize(15);
+        in.setPadding(k.dp(18), k.dp(16), k.dp(18), k.dp(16));
+        in.setBackground(k.round(Ui.RAISED, 18));
         return in;
     }
 
-    private void confirm(String heading, String message, String yes, final Runnable r) {
-        final Dialog[] dg = new Dialog[1];
-        View ok = k.pill(yes, true, new Runnable() {
-            @Override public void run() {
-                dg[0].dismiss();
-                r.run();
-                refresh();
-            }
-        });
-        dg[0] = k.sheet(heading, k.text(message, 15, th.sub), ok);
-    }
-
     private void newGoal() {
-        final EditText in = input("e.g. Maths exercise 4.2");
+        final EditText in = input("Maths exercise 4.2");
         final Dialog[] dg = new Dialog[1];
-        View ok = k.pill("Add", true, new Runnable() {
+        View ok = k.button("Add", true, new Runnable() {
             @Override public void run() {
                 String s = in.getText().toString().trim();
                 if (s.isEmpty()) return;
@@ -389,42 +443,25 @@ public class StudyActivity extends Activity {
                 refresh();
             }
         });
-        dg[0] = k.sheet("New goal", in, ok);
+        dg[0] = k.sheet("New goal", "What will you finish?", in, ok);
         in.requestFocus();
     }
 
-    private void newExam() {
-        final EditText in = input("e.g. Maths board exam");
-        final Dialog[] dg = new Dialog[1];
-        View ok = k.pill("Choose date", true, new Runnable() {
-            @Override public void run() {
-                final String name = in.getText().toString().trim();
-                if (name.isEmpty()) return;
-                dg[0].dismiss();
-                Calendar now = Calendar.getInstance();
-                DatePickerDialog pick = new DatePickerDialog(StudyActivity.this,
-                        th.light ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-                                : android.R.style.Theme_DeviceDefault_Dialog_Alert,
-                        new DatePickerDialog.OnDateSetListener() {
-                            @Override public void onDateSet(DatePicker v, int y, int m, int d) {
-                                Study.addExam(StudyActivity.this, name,
-                                        String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d));
-                                refresh();
-                            }
-                        }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
-                pick.getDatePicker().setMinDate(now.getTimeInMillis() - 1000);
-                pick.show();
-            }
+    /** Title and subtitle on the left, a switch on the right. */
+    private LinearLayout switchRow(String title, String sub, final Ui.Toggle toggle) {
+        LinearLayout row = k.line();
+        LinearLayout words = k.column();
+        words.addView(k.text(title, 15, Ui.TEXT));
+        words.addView(k.text(sub, 13, Ui.MUTED), k.margin(2));
+        row.addView(words, k.weight(0));
+        row.addView(toggle);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggle.flip(); }
         });
-        dg[0] = k.sheet("New exam", in, ok);
-        in.requestFocus();
-    }
-
-    private CheckBox reviseBox() {
-        CheckBox c = new CheckBox(this);
-        c.setText("Bring it back for revision (1, 3, 7, 21 days)");
-        c.setTextColor(th.sub);
-        return c;
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggle.flip(); }
+        });
+        return row;
     }
 
     private void finishGoal(final Study.Goal g) {
@@ -434,62 +471,137 @@ public class StudyActivity extends Activity {
             return;
         }
         // Time a focus session already counted isn't asked for again, so extra time starts at zero then.
-        final NumberPicker hours = picker(0, max / 60, 0);
-        final NumberPicker mins = picker(0, max >= 60 ? 59 : max, g.spent > 0 ? 0 : Math.min(max, 30));
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
-        row.addView(hours);
-        row.addView(k.text("  h     ", 15, th.sub));
-        row.addView(mins);
-        row.addView(k.text("  min", 15, th.sub));
-        final CheckBox revise = reviseBox();
-        revise.setVisibility(g.title.startsWith("Revise: ") ? View.GONE : View.VISIBLE);
-        final Dialog[] dg = new Dialog[1];
-        View ok = k.pill("Done", true, new Runnable() {
+        final int[] value = {g.spent > 0 ? 0 : Math.min(max, 30)};
+        final TextView number = k.light("", 64);
+        number.setGravity(Gravity.CENTER);
+        final TextView earns = k.text("", 13, StudyViews.AMBER);
+        earns.setGravity(Gravity.CENTER);
+        final int[] presets = {15, 30, 45, 60};
+        final TextView[] chips = new TextView[presets.length];
+        final Runnable show = new Runnable() {
             @Override public void run() {
-                hours.clearFocus();
-                mins.clearFocus();
-                int m = Math.min(max, hours.getValue() * 60 + mins.getValue());
-                if (m < 1 && g.spent == 0) return;
+                number.setText(unit(String.valueOf(value[0]), " min"));
+                int studied = Study.studied(StudyActivity.this, Study.day(0));
+                int rate = Study.reward(StudyActivity.this);
+                int gain = StudyRules.earned(studied + value[0], rate, Study.DAILY_CAP)
+                        - StudyRules.earned(studied, rate, Study.DAILY_CAP);
+                earns.setText("earns " + gain + " min of screen time");
+                for (int i = 0; i < chips.length; i++) k.select(chips[i], presets[i] == value[0]);
+            }
+        };
+        TextView[] all = new TextView[6];
+        all[0] = step("−5", -5, value, max, show);
+        for (int i = 0; i < presets.length; i++) {
+            final int m = presets[i];
+            chips[i] = k.chip(String.valueOf(m), new Runnable() {
+                @Override public void run() {
+                    value[0] = Math.min(max, m);
+                    show.run();
+                }
+            });
+            all[i + 1] = chips[i];
+        }
+        all[5] = step("+5", 5, value, max, show);
+        show.run();
+
+        final Ui.Toggle revise = new Ui.Toggle(this, false);
+        LinearLayout reviseRow = switchRow("Revise later", "In 1, 3, 7 and 21 days", revise);
+        reviseRow.setVisibility(g.title.startsWith("Revise: ") ? View.GONE : View.VISIBLE);
+        final Dialog[] dg = new Dialog[1];
+        View ok = k.button("Done", true, new Runnable() {
+            @Override public void run() {
+                if (value[0] < 1 && g.spent == 0) return;
                 dg[0].dismiss();
-                celebrate(Study.complete(StudyActivity.this, g.id, m, revise.isChecked()));
+                celebrate(Study.complete(StudyActivity.this, g.id, value[0], revise.isOn()));
                 refresh();
             }
         });
-        String ask = g.spent > 0
-                ? fmt(g.spent) + " already counted. Add any extra time, up to " + fmt(max) + "."
-                : "How long did it take? You can claim up to " + fmt(max) + ".";
-        dg[0] = k.sheet(g.title, k.text(ask, 14, th.sub), row, revise, ok);
+        String limit = (g.spent > 0 ? fmt(g.spent) + " already counted · " : "") + "up to " + fmt(max);
+        TextView cap = k.text(limit, 12, Ui.MUTED);
+        cap.setGravity(Gravity.CENTER);
+        dg[0] = k.sheet("Goal complete", g.title, number, earns, k.row(all), cap, reviseRow, ok);
     }
 
-    private void focusSetup() {
+    private TextView step(String name, final int by, final int[] value, final int max, final Runnable show) {
+        return k.chip(name, new Runnable() {
+            @Override public void run() {
+                value[0] = Math.max(0, Math.min(max, value[0] + by));
+                show.run();
+            }
+        });
+    }
+
+    private void focusSetup(long goalId) {
         if (Study.focusRunning(this)) {
             open(FocusActivity.class);
             return;
         }
-        final NumberPicker length = picker(1, 36, 5);
-        String[] labels = new String[36];
-        for (int i = 0; i < labels.length; i++) labels[i] = (i + 1) * 5 + " min";
-        length.setDisplayedValues(labels);
-        final List<Study.Goal> open = new ArrayList<>();
-        for (Study.Goal g : Study.goals(this)) if (g.doneDay.isEmpty()) open.add(g);
-        String[] names = new String[open.size() + 1];
-        names[0] = "Just focus";
-        for (int i = 0; i < open.size(); i++) names[i + 1] = open.get(i).title;
-        final NumberPicker goal = picker(0, names.length - 1, open.isEmpty() ? 0 : 1);
-        goal.setDisplayedValues(names);
-        goal.setWrapSelectorWheel(false);
+        final int[] minutes = {25};
+        final long[] goal = {goalId};
+        final TextView number = k.light("", 64);
+        number.setGravity(Gravity.CENTER);
+        final int[] presets = {15, 25, 45, 60};
+        final TextView[] chips = new TextView[presets.length];
+        final Runnable show = new Runnable() {
+            @Override public void run() {
+                number.setText(unit(String.valueOf(minutes[0]), " min"));
+                for (int i = 0; i < chips.length; i++) k.select(chips[i], presets[i] == minutes[0]);
+            }
+        };
+        TextView[] all = new TextView[6];
+        all[0] = step("−5", -5, minutes, 180, show);
+        for (int i = 0; i < presets.length; i++) {
+            final int m = presets[i];
+            chips[i] = k.chip(String.valueOf(m), new Runnable() {
+                @Override public void run() {
+                    minutes[0] = m;
+                    show.run();
+                }
+            });
+            all[i + 1] = chips[i];
+        }
+        all[5] = step("+5", 5, minutes, 180, show);
+        show.run();
+
+        // Choose what the session is for.
+        LinearLayout list = k.column();
+        final List<TextView> rows = new ArrayList<>();
+        final List<Long> ids = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        names.add("Just focus");
+        ids.add(0L);
+        for (Study.Goal g : Study.goals(this)) {
+            if (!g.doneDay.isEmpty()) continue;
+            names.add(g.title);
+            ids.add(g.id);
+        }
+        for (int i = 0; i < names.size(); i++) {
+            final long id = ids.get(i);
+            TextView row = k.chip(names.get(i), new Runnable() {
+                @Override public void run() {
+                    goal[0] = id;
+                    for (int j = 0; j < rows.size(); j++) k.select(rows.get(j), ids.get(j) == id);
+                }
+            });
+            rows.add(row);
+            k.select(row, id == goalId);
+            list.addView(row, k.margin(i == 0 ? 0 : 6));
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        scroll.setNestedScrollingEnabled(true);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, k.dp(Math.min(3, names.size()) * 52)));
+
         final Dialog[] dg = new Dialog[1];
-        View ok = k.pill("Begin", true, new Runnable() {
+        View ok = k.button("Begin", true, new Runnable() {
             @Override public void run() {
                 dg[0].dismiss();
-                long id = goal.getValue() == 0 ? 0 : open.get(goal.getValue() - 1).id;
-                Study.startFocus(StudyActivity.this, length.getValue() * 5, id);
+                // A session can end below 5 minutes only by holding to quit.
+                Study.startFocus(StudyActivity.this, Math.max(5, minutes[0]), goal[0]);
                 open(FocusActivity.class);
             }
         });
-        dg[0] = k.sheet("Focus session", k.text("Reward apps stay locked until it ends. The time is counted "
-                + "for you.", 14, th.sub), k.row(length, goal), ok);
+        dg[0] = k.sheet("Focus session", "Reward apps stay locked", number, k.row(all), scroll, ok);
     }
 
     /** Shown after a focus session: the reward, and whether the goal is finished. */
@@ -497,30 +609,30 @@ public class StudyActivity extends Activity {
         celebrate(gained);
         for (final Study.Goal g : Study.goals(this)) {
             if (g.id != goalId || !g.doneDay.isEmpty()) continue;
-            final CheckBox revise = reviseBox();
-            revise.setVisibility(g.title.startsWith("Revise: ") ? View.GONE : View.VISIBLE);
+            final Ui.Toggle revise = new Ui.Toggle(this, false);
+            LinearLayout reviseRow = switchRow("Revise later", "In 1, 3, 7 and 21 days", revise);
+            reviseRow.setVisibility(g.title.startsWith("Revise: ") ? View.GONE : View.VISIBLE);
             final Dialog[] dg = new Dialog[1];
-            View yes = k.pill("Yes, finished", true, new Runnable() {
+            View yes = k.button("Yes, finished", true, new Runnable() {
                 @Override public void run() {
                     dg[0].dismiss();
-                    celebrate(Study.complete(StudyActivity.this, g.id, 0, revise.isChecked()));
+                    celebrate(Study.complete(StudyActivity.this, g.id, 0, revise.isOn()));
                     refresh();
                 }
             });
-            View no = k.pill("Not yet", false, new Runnable() {
+            View no = k.button("Not yet", false, new Runnable() {
                 @Override public void run() { dg[0].dismiss(); }
             });
-            dg[0] = k.sheet("Finished \"" + g.title + "\"?",
-                    k.text(minutes + " minutes counted.", 14, th.sub), revise, yes, no);
+            dg[0] = k.sheet(minutes + " minutes counted", "Finished " + g.title + "?", reviseRow, yes, no);
         }
     }
 
     private void celebrate(int gained) {
         root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        root.addView(new StudyViews.Burst(this, th.text), new FrameLayout.LayoutParams(-1, -1));
-        final TextView t = k.text(gained > 0 ? "+" + gained + " min earned" : "Nice work", 24, th.bg);
+        root.addView(new StudyViews.Burst(this, Ui.TEXT), new FrameLayout.LayoutParams(-1, -1));
+        final TextView t = k.text(gained > 0 ? "+" + gained + " min earned" : "Nice work", 22, Ui.BG);
         t.setPadding(k.dp(26), k.dp(16), k.dp(26), k.dp(16));
-        t.setBackground(k.round(th.text, 34));
+        t.setBackground(k.round(Ui.TEXT, 34));
         root.addView(t, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         t.setScaleX(0f);
         t.setScaleY(0f);
@@ -532,6 +644,103 @@ public class StudyActivity extends Activity {
                 }).start();
             }
         }, 1500);
+    }
+
+    private View menuRow(String title, String sub, final Dialog[] dg, final Runnable r) {
+        LinearLayout row = k.line();
+        row.setPadding(k.dp(18), k.dp(15), k.dp(18), k.dp(15));
+        row.setBackground(k.round(Ui.RAISED, 18));
+        LinearLayout words = k.column();
+        words.addView(k.text(title, 15, Ui.TEXT));
+        words.addView(k.text(sub, 13, Ui.MUTED), k.margin(2));
+        row.addView(words, k.weight(0));
+        row.addView(k.text("›", 20, Ui.MUTED));
+        k.tap(row, new Runnable() {
+            @Override public void run() {
+                dg[0].dismiss();
+                r.run();
+            }
+        });
+        return row;
+    }
+
+    private void menu() {
+        final Dialog[] dg = new Dialog[1];
+        int n = Study.apps(this).size();
+        dg[0] = k.sheet("Settings", "Make it yours",
+                menuRow("Reward apps", n == 0 ? "None locked yet" : n + (n == 1 ? " app" : " apps") + " locked", dg,
+                        new Runnable() {
+                            @Override public void run() { pickApps(); }
+                        }),
+                menuRow("Rules", "Daily target and earning rate", dg, new Runnable() {
+                    @Override public void run() { rules(); }
+                }),
+                menuRow("Exams", "Countdowns", dg, new Runnable() {
+                    @Override public void run() { examSheet(); }
+                }),
+                menuRow("Screen time", "Usage, timers, app packs", dg, new Runnable() {
+                    @Override public void run() { open(MainActivity.class); }
+                }));
+    }
+
+    private void examSheet() {
+        final Dialog[] dg = new Dialog[1];
+        LinearLayout list = k.column();
+        for (final Study.Exam e : Study.exams(this)) {
+            LinearLayout row = k.line();
+            row.setPadding(k.dp(18), k.dp(14), k.dp(8), k.dp(14));
+            row.setBackground(k.round(Ui.RAISED, 18));
+            LinearLayout words = k.column();
+            words.addView(k.text(e.name, 15, Ui.TEXT));
+            words.addView(k.text(e.daysLeft == 0 ? "Today" : e.daysLeft + (e.daysLeft == 1 ? " day" : " days")
+                    + " left · " + e.date, 13, e.daysLeft <= 7 ? StudyViews.AMBER : Ui.MUTED), k.margin(2));
+            row.addView(words, k.weight(0));
+            TextView remove = k.text("Remove", 13, Ui.MUTED);
+            remove.setPadding(k.dp(10), k.dp(10), k.dp(10), k.dp(10));
+            k.tap(remove, new Runnable() {
+                @Override public void run() {
+                    Study.removeExam(StudyActivity.this, e.name, e.date);
+                    dg[0].dismiss();
+                    refresh();
+                    examSheet();
+                }
+            });
+            row.addView(remove);
+            list.addView(row, k.margin(6));
+        }
+        View add = k.button("Add exam", true, new Runnable() {
+            @Override public void run() {
+                dg[0].dismiss();
+                newExam();
+            }
+        });
+        dg[0] = k.sheet("Exams", "Countdowns", list, add);
+    }
+
+    private void newExam() {
+        final EditText in = input("Maths board exam");
+        final Dialog[] dg = new Dialog[1];
+        View ok = k.button("Choose date", true, new Runnable() {
+            @Override public void run() {
+                final String name = in.getText().toString().trim();
+                if (name.isEmpty()) return;
+                dg[0].dismiss();
+                Calendar now = Calendar.getInstance();
+                DatePickerDialog pick = new DatePickerDialog(StudyActivity.this,
+                        android.R.style.Theme_DeviceDefault_Dialog_Alert,
+                        new DatePickerDialog.OnDateSetListener() {
+                            @Override public void onDateSet(DatePicker v, int y, int m, int d) {
+                                Study.addExam(StudyActivity.this, name,
+                                        String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d));
+                                refresh();
+                            }
+                        }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
+                pick.getDatePicker().setMinDate(now.getTimeInMillis() - 1000);
+                pick.show();
+            }
+        });
+        dg[0] = k.sheet("New exam", "What's coming up?", in, ok);
+        in.requestFocus();
     }
 
     private void pickApps() {
@@ -547,66 +756,86 @@ public class StudyActivity extends Activity {
         });
         final Set<String> picked = Study.apps(this);
         LinearLayout list = k.column();
-        final List<CheckBox> boxes = new ArrayList<>();
+        final List<Ui.Toggle> toggles = new ArrayList<>();
         for (String[] a : apps) {
-            CheckBox c = new CheckBox(this);
-            c.setText(a[0]);
-            c.setTextSize(16);
-            c.setTextColor(th.text);
-            c.setPadding(k.dp(10), k.dp(12), 0, k.dp(12));
-            c.setChecked(picked.contains(a[1]));
-            boxes.add(c);
-            list.addView(c);
+            LinearLayout row = k.line();
+            row.setPadding(0, k.dp(10), 0, k.dp(10));
+            ImageView icon = new ImageView(this);
+            try { icon.setImageDrawable(pm.getApplicationIcon(a[1])); } catch (Exception ignored) {}
+            row.addView(icon, new LinearLayout.LayoutParams(k.dp(34), k.dp(34)));
+            row.addView(k.text(a[0], 15, Ui.TEXT), k.weight(14));
+            final Ui.Toggle t = new Ui.Toggle(this, picked.contains(a[1]));
+            toggles.add(t);
+            row.addView(t);
+            View.OnClickListener flip = new View.OnClickListener() {
+                @Override public void onClick(View v) { t.flip(); }
+            };
+            row.setOnClickListener(flip);
+            t.setOnClickListener(flip);
+            list.addView(row);
         }
+        // The list scrolls by itself so Save is always reachable.
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        scroll.setNestedScrollingEnabled(true);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, k.dp(360)));
         final Dialog[] dg = new Dialog[1];
-        View ok = k.pill("Save", true, new Runnable() {
+        View ok = k.button("Save", true, new Runnable() {
             @Override public void run() {
                 dg[0].dismiss();
                 Set<String> s = new HashSet<>();
-                for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) s.add(apps.get(i)[1]);
+                for (int i = 0; i < toggles.size(); i++) if (toggles.get(i).isOn()) s.add(apps.get(i)[1]);
                 Study.setApps(StudyActivity.this, s);
                 refresh();
             }
         });
-        // The list scrolls by itself so Save is always reachable.
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
-        scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, k.dp(360)));
-        dg[0] = k.sheet("Lock until earned", scroll, ok);
+        dg[0] = k.sheet("Reward apps", "Lock until earned", scroll, ok);
+    }
+
+    /** A label with minus and plus buttons around the current value. */
+    private View stepper(String name, final int[] value, final int by, final int lo, final int hi,
+                         final boolean asTime) {
+        LinearLayout row = k.line();
+        row.addView(k.text(name, 14, Ui.TEXT), k.weight(0));
+        final TextView shown = k.text("", 15, Ui.TEXT);
+        shown.setGravity(Gravity.CENTER);
+        final Runnable show = new Runnable() {
+            @Override public void run() { shown.setText(asTime ? fmt(value[0]) : value[0] + " min"); }
+        };
+        TextView less = step("−", -by, value, hi, new Runnable() {
+            @Override public void run() {
+                value[0] = Math.max(lo, value[0]);
+                show.run();
+            }
+        });
+        TextView more = step("+", by, value, hi, show);
+        row.addView(less, new LinearLayout.LayoutParams(k.dp(44), -2));
+        row.addView(shown, new LinearLayout.LayoutParams(k.dp(72), -2));
+        row.addView(more, new LinearLayout.LayoutParams(k.dp(44), -2));
+        show.run();
+        return row;
     }
 
     private void rules() {
-        final NumberPicker target = picker(1, 32, Study.target(this) / 15);
-        String[] labels = new String[32];
-        for (int i = 0; i < 32; i++) labels[i] = fmt((i + 1) * 15);
-        target.setDisplayedValues(labels);
-        final NumberPicker reward = picker(5, 30, Study.reward(this));
+        final int[] target = {Study.target(this)};
+        final int[] reward = {Study.reward(this)};
         final Dialog[] dg = new Dialog[1];
-        View ok = k.pill("Save", true, new Runnable() {
+        View ok = k.button("Save", true, new Runnable() {
             @Override public void run() {
                 dg[0].dismiss();
-                Study.setTarget(StudyActivity.this, target.getValue() * 15);
-                Study.setReward(StudyActivity.this, reward.getValue());
+                Study.setTarget(StudyActivity.this, target[0]);
+                Study.setReward(StudyActivity.this, reward[0]);
                 refresh();
             }
         });
-        dg[0] = k.sheet("Rules",
-                k.text("Daily study target (left)  ·  minutes earned per 30 studied (right), up to "
-                        + Study.DAILY_CAP + " a day", 14, th.sub),
-                k.row(target, reward), ok);
+        dg[0] = k.sheet("Rules", "How you earn",
+                stepper("Daily study target", target, 15, 15, 480, true),
+                stepper("Earned per 30 min studied", reward, 5, 5, 30, false),
+                k.text("Earned time is capped at " + Study.DAILY_CAP + " min a day and resets at midnight.",
+                        13, Ui.MUTED), ok);
     }
 
     private static String fmt(int min) {
         return Usage.fmtShort(min * 60000L);
-    }
-
-    private NumberPicker picker(int lo, int hi, int value) {
-        NumberPicker n = new NumberPicker(this);
-        n.setMinValue(lo);
-        n.setMaxValue(hi);
-        n.setValue(value);
-        // Keeps the numbers readable on dark themes.
-        if (android.os.Build.VERSION.SDK_INT >= 29) n.setTextColor(th.text);
-        return n;
     }
 }

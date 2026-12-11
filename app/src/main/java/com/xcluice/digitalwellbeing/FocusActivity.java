@@ -29,8 +29,10 @@ public class FocusActivity extends Activity {
     private final Noise noise = new Noise();
     private boolean wantNoise, resting;
     private NeuralView field;
-    private TextView clock, hint, sound;
+    private TextView clock, hint, noisy, quiet;
     private HoldButton end;
+    private LinearLayout sounds, bottom;
+    private TextView head;
     private Breather breather;
     private Ui k;
 
@@ -51,24 +53,28 @@ public class FocusActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // The focus room is always black, whatever theme the rest of the app uses.
-        k = new Ui(this, Themes.ALL[1]);
+        k = new Ui(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(0xFF000000);
-        getWindow().setNavigationBarColor(0xFF000000);
+        Ui.window(this, 0xFF000000);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
-        field = new NeuralView(this, NeuralView.FIELD, 90, 0xFFFFFFFF);
+        field = new NeuralView(this, true);
         root.addView(field, new FrameLayout.LayoutParams(-1, -1));
+
+        head = k.label("Deep focus \u00b7 apps locked");
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        hp.topMargin = k.dp(34);
+        root.addView(head, hp);
 
         LinearLayout mid = k.column();
         mid.setGravity(Gravity.CENTER_HORIZONTAL);
-        clock = k.title("", 76);
-        clock.setShadowLayer(30, 0, 0, 0xFF000000);
+        clock = k.light("", 72);
         mid.addView(clock, new LinearLayout.LayoutParams(-2, -2));
-        hint = k.text("Reward apps are locked. Stay with it.", 14, k.th.sub);
-        hint.setShadowLayer(20, 0, 0, 0xFF000000);
+        hint = k.text(Study.focusTitle(this), 13, Ui.MUTED);
+        hint.setGravity(Gravity.CENTER);
+        hint.setMaxWidth(k.dp(240));
+        hint.setPadding(0, k.dp(10), 0, 0);
         mid.addView(hint, new LinearLayout.LayoutParams(-2, -2));
         root.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -76,16 +82,22 @@ public class FocusActivity extends Activity {
         breather.setVisibility(View.GONE);
         root.addView(breather, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout bottom = k.column();
-        sound = k.pill("Brown noise: off", false, new Runnable() {
-            @Override public void run() { toggleNoise(); }
+        bottom = k.column();
+        noisy = k.chip("Brown noise", new Runnable() {
+            @Override public void run() { setNoise(true); }
         });
-        bottom.addView(sound);
+        quiet = k.chip("Silence", new Runnable() {
+            @Override public void run() { setNoise(false); }
+        });
+        k.select(quiet, true);
+        sounds = k.row(noisy, quiet);
+        bottom.addView(sounds);
         end = new HoldButton(this);
-        bottom.addView(end, new LinearLayout.LayoutParams(-1, k.dp(54)));
-        ((LinearLayout.LayoutParams) end.getLayoutParams()).topMargin = k.dp(10);
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, k.dp(54));
+        ep.topMargin = k.dp(10);
+        bottom.addView(end, ep);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        bp.setMargins(k.dp(28), 0, k.dp(28), k.dp(30));
+        bp.setMargins(k.dp(22), 0, k.dp(22), k.dp(26));
         root.addView(bottom, bp);
         setContentView(root);
         Fx.rise(mid, k.dp(40), 0, 700);
@@ -108,11 +120,12 @@ public class FocusActivity extends Activity {
         super.onPause();
     }
 
-    private void toggleNoise() {
-        wantNoise = !wantNoise;
-        if (wantNoise) noise.start();
+    private void setNoise(boolean on) {
+        wantNoise = on;
+        if (on) noise.start();
         else noise.stop();
-        sound.setText(wantNoise ? "Brown noise: on" : "Brown noise: off");
+        k.select(noisy, on);
+        k.select(quiet, !on);
     }
 
     /** Time is up, or the hold-to-end button finished: count it and move on to the breathing break. */
@@ -133,13 +146,14 @@ public class FocusActivity extends Activity {
         field.animate().alpha(0.25f).setDuration(900).start();
         clock.setText(r[0] + " min");
         clock.setTextSize(44);
+        head.setText("Session complete");
         hint.setText("counted · breathe for a moment");
         ((View) clock.getParent()).setTranslationY(-k.dp(210));
         breather.setVisibility(View.VISIBLE);
         Fx.rise(breather, k.dp(30), 0, 700);
-        sound.setVisibility(View.GONE);
+        sounds.setVisibility(View.GONE);
         end.setVisibility(View.GONE);
-        ((LinearLayout) sound.getParent()).addView(k.pill("Continue", true, new Runnable() {
+        bottom.addView(k.button("Continue", true, new Runnable() {
             @Override public void run() { finish(); }
         }));
     }
@@ -189,22 +203,22 @@ public class FocusActivity extends Activity {
             rf.set(1, 1, w - 1, h - 1);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(k.dp(1));
-            p.setColor(k.th.grid);
+            p.setColor(Ui.LINE);
             cv.drawRoundRect(rf, h / 2, h / 2, p);
             p.setStyle(Paint.Style.FILL);
             if (downAt > 0) {
                 float f = Math.min(1f, (SystemClock.uptimeMillis() - downAt) / (float) NEED);
                 cv.save();
                 cv.clipRect(0, 0, w * f, h);
-                p.setColor(0x66E0A458);
+                p.setColor(0x66D9B98A);
                 cv.drawRoundRect(rf, h / 2, h / 2, p);
                 cv.restore();
                 postInvalidateOnAnimation();
             }
-            p.setColor(k.th.sub);
+            p.setColor(Ui.MUTED);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(k.dp(14));
-            cv.drawText("Hold to end early", w / 2, h / 2 + k.dp(5), p);
+            cv.drawText("Hold to end", w / 2, h / 2 + k.dp(5), p);
         }
     }
 
@@ -244,7 +258,7 @@ public class FocusActivity extends Activity {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, base = getWidth() * 0.16f;
             float r = base + base * size;
             for (int i = 3; i >= 1; i--) {
-                p.setColor(0xFF8DB596);
+                p.setColor(0xFF9DB5A0);
                 p.setAlpha(26 * (4 - i));
                 cv.drawCircle(cx, cy, r + i * k.dp(12), p);
             }
