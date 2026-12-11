@@ -11,7 +11,11 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: gradle assembleRelease --no-daemon -PbuildNum=99999
+      - run: gradle assembleRelease --no-daemon -PbuildNum=214
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StudyWellbeing-preview
+          path: app/build/outputs/apk/release/app-release.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

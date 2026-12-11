@@ -98,6 +98,49 @@ tap("Settings")
 find("YouTube Shorts")
 shot("7-settings")
 
+def home():
+    sh(f"am start -S -n {PKG}/.StudyActivity")
+    time.sleep(4)
+
+# focus session: reward apps lock even with earned time, and holding the button ends it
+home()
+tap("Start focus")
+tap("Begin")
+tap("Brown noise")
+find("Brown noise: on")
+open_clock()
+if not locked():
+    raise SystemExit("reward app was open during a focus session")
+sh("input keyevent BACK")
+time.sleep(2)
+sh(f"am start -n {PKG}/.FocusActivity")
+time.sleep(70)
+x, y, _ = find("Brown noise")
+sh(f"input swipe {x} {y + 175} {x} {y + 175} 3800")
+time.sleep(2)
+find("1 min")
+tap("Continue")
+find("day streak")
+
+# exams and insights
+tap("+ Add exam", scroll=True)
+sh("input text Physics")
+tap("Choose date")
+tap("OK")
+find("Physics", scroll=True)
+home()
+tap("Insights", scroll=True)
+find("Last 7 days")
+
+# everything above ran with animations off, so run the moving screens with them on
+for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+    sh(f"settings put global {s} 1")
+home()
+sh("input tap 540 500")  # ripple through the brain
+time.sleep(4)
+sh("input swipe 540 1700 540 600 300")
+time.sleep(2)
+
 log = adb("logcat", "-d", "-b", "crash")
 if PKG in log:
     print(log)
