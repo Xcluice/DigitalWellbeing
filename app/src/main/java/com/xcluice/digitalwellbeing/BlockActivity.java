@@ -16,7 +16,7 @@ public class BlockActivity extends Activity {
         pkg = getIntent().getStringExtra("pkg");
         if (pkg == null) pkg = "";
         packId = getIntent().getStringExtra("pack");
-        if (Usage.pack(this, packId) == null) packId = null;
+        if (!Study.LOCK.equals(packId) && Usage.pack(this, packId) == null) packId = null;
 
         setContentView(new AppLockView(this, pkg, packId,
                 new Runnable() {

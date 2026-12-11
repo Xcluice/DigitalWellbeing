@@ -58,7 +58,7 @@ public class UpdateActivity extends Activity {
         url = getIntent().getStringExtra("url");
         if (url == null) url = Updater.forceUrl(this);
         if (build <= Updater.installed(this) && build > 0) {
-            startActivity(new Intent(this, MainActivity.class));
+            startActivity(new Intent(this, StudyActivity.class));
             finish();
             return;
         }
@@ -81,7 +81,7 @@ public class UpdateActivity extends Activity {
         tp.topMargin = (int) (26 * d);
         col.addView(title, tp);
 
-        sub = text("Digital Wellbeing won't work until you update. "
+        sub = text("StudyWellbeing won't work until you update. "
                 + (build > 0 ? "Build " + build + " is ready, you're on build " + Updater.installed(this) + "."
                 : "A newer build is ready."), 15, th.sub);
         sub.setLineSpacing(0, 1.2f);

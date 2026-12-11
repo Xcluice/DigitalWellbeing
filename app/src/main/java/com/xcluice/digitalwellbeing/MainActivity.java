@@ -203,7 +203,7 @@ public class MainActivity extends Activity {
         TextView pt = tv("Allow usage access", 22, th.text);
         pt.setGravity(Gravity.CENTER);
         permView.addView(pt);
-        TextView pd = tv("To show your screen time, allow Digital Wellbeing in Usage access settings.", 14, th.sub);
+        TextView pd = tv("To show your screen time, allow StudyWellbeing in Usage access settings.", 14, th.sub);
         pd.setGravity(Gravity.CENTER);
         pd.setLineSpacing(0, 1.2f);
         LinearLayout.LayoutParams pdp = new LinearLayout.LayoutParams(-2, -2);
