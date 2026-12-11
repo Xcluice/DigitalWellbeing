@@ -278,6 +278,8 @@ public class TimerService extends AccessibilityService {
 
                     long earnLeft = Long.MAX_VALUE;
                     if (reward) {
+                        Study.settleFocus(c);
+                        if (Study.focusRunning(c)) { post(p, g, Study.LOCK); return; }
                         earnLeft = Study.leftMs(c);
                         if (earnLeft <= 0) { post(p, g, Study.LOCK); return; }
                     }

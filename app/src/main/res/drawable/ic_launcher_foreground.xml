@@ -2,12 +2,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- open book -->
+    <!-- synapses -->
+    <path android:strokeColor="#8CFFFFFF" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M38,42 L54,33 L70,40 L76,56 L66,70 L48,73 L33,60 L38,42 L54,54 L70,40 M54,33 L54,54 L76,56 M54,54 L66,70 M54,54 L48,73 M33,60 L54,54" />
+    <!-- neurons -->
     <path android:fillColor="#FFFFFF"
-        android:pathData="M30,55 C38,52 46,53 52.5,58 L52.5,78 C46,74 38,73 30,75 Z" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M78,55 C70,52 62,53 55.5,58 L55.5,78 C62,74 70,73 78,75 Z" />
-    <!-- study flame -->
-    <path android:fillColor="#E0A458"
-        android:pathData="M54,27 C56,34 64,37 64,44 C64,50 59.5,53 54,53 C48.5,53 44,50 44,44 C44,38 52,35 54,27 Z" />
+        android:pathData="M38,42m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M54,33m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M70,40m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M76,56m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M66,70m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M48,73m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0 M33,60m-4,0a4,4 0,1 0,8 0a4,4 0,1 0,-8 0" />
+    <path android:fillColor="#E0A458" android:pathData="M54,54m-7,0a7,7 0,1 0,14 0a7,7 0,1 0,-14 0" />
 </vector>

@@ -2,6 +2,7 @@ package com.xcluice.digitalwellbeing;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -9,6 +10,8 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,6 +48,11 @@ final class Study {
 
     /** Open goals plus the ones finished today. Older finished goals are dropped. */
     static synchronized List<Goal> goals(Context c) {
+        materialiseRevisions(c);
+        return stored(c);
+    }
+
+    private static List<Goal> stored(Context c) {
         List<Goal> out = new ArrayList<>();
         String today = day(0);
         try {
@@ -95,23 +103,180 @@ final class Study {
         return StudyRules.maxClaim(System.currentTimeMillis(), g.created, sp(c).getLong("last_done", 0));
     }
 
-    /** Marks a goal done with the time it took. Returns the screen minutes this added. */
-    static synchronized int complete(Context c, long id, int minutes) {
+    /**
+     * Marks a goal done, adding "minutes" of self-reported time on top of anything focus sessions
+     * already counted for it. Returns the screen minutes this added.
+     */
+    static synchronized int complete(Context c, long id, int minutes, boolean revise) {
         List<Goal> l = goals(c);
         for (Goal g : l) {
             if (g.id != id || !g.doneDay.isEmpty()) continue;
-            int before = earnedToday(c);
-            g.spent = Math.min(minutes, maxClaim(c, g));
+            int add = Math.max(0, Math.min(minutes, maxClaim(c, g)));
+            g.spent += add;
             g.doneDay = day(0);
             save(c, l);
-            sp(c).edit()
-                    .putLong("last_done", System.currentTimeMillis())
-                    .putInt("d_" + day(0), studied(c, day(0)) + g.spent)
-                    .putInt("total", total(c) + g.spent)
-                    .apply();
-            return earnedToday(c) - before;
+            if (revise) scheduleRevisions(c, g.title);
+            return add > 0 ? credit(c, add) : 0;
         }
         return 0;
+    }
+
+    /** Adds studied time to today and the totals. Returns the screen minutes this earned. */
+    private static int credit(Context c, int minutes) {
+        int before = earnedToday(c);
+        sp(c).edit()
+                .putLong("last_done", System.currentTimeMillis())
+                .putInt("d_" + day(0), studied(c, day(0)) + minutes)
+                .putInt("total", total(c) + minutes)
+                .apply();
+        return earnedToday(c) - before;
+    }
+
+    // ---- Focus sessions (timed by the app, so nothing is self-reported)
+
+    static synchronized void startFocus(Context c, int minutes, long goalId) {
+        sp(c).edit().putInt("f_min", minutes).putLong("f_goal", goalId)
+                .putLong("f_start", SystemClock.elapsedRealtime())
+                .putLong("f_wall", System.currentTimeMillis()).apply();
+    }
+
+    static boolean focusRunning(Context c) { return sp(c).getInt("f_min", 0) > 0; }
+
+    static int focusPlanned(Context c) { return sp(c).getInt("f_min", 0); }
+
+    /** Time since the session began. A reboot resets the phone's timer, so the wall clock is used then. */
+    static long focusElapsed(Context c) {
+        long e = SystemClock.elapsedRealtime() - sp(c).getLong("f_start", 0);
+        return e >= 0 ? e : Math.max(0, System.currentTimeMillis() - sp(c).getLong("f_wall", 0));
+    }
+
+    static long focusLeft(Context c) {
+        return focusRunning(c) ? Math.max(0, focusPlanned(c) * 60000L - focusElapsed(c)) : 0;
+    }
+
+    /** Ends the session and counts the whole minutes done. Result waits in lastFocus until shown. */
+    static synchronized void endFocus(Context c) {
+        if (!focusRunning(c)) return;
+        int done = StudyRules.focusMinutes(focusElapsed(c), focusPlanned(c));
+        long goal = sp(c).getLong("f_goal", 0);
+        sp(c).edit().remove("f_min").apply();
+        if (done < 1) return;
+        List<Goal> l = goals(c);
+        for (Goal g : l) {
+            if (g.id == goal && g.doneDay.isEmpty()) g.spent += done;
+        }
+        save(c, l);
+        int gained = credit(c, done);
+        sp(c).edit().putInt("r_min", done).putInt("r_gain", gained).putLong("r_goal", goal).apply();
+    }
+
+    /** Ends a session whose time is up, even if the focus screen was closed. */
+    static void settleFocus(Context c) {
+        if (focusRunning(c) && focusLeft(c) == 0) endFocus(c);
+    }
+
+    /** {minutes, screen minutes earned, goal id} of a session not yet shown, or null. Clears it. */
+    static synchronized long[] takeResult(Context c) {
+        int m = sp(c).getInt("r_min", 0);
+        if (m == 0) return null;
+        long[] r = {m, sp(c).getInt("r_gain", 0), sp(c).getLong("r_goal", 0)};
+        sp(c).edit().remove("r_min").apply();
+        return r;
+    }
+
+    // ---- Spaced revision
+
+    private static void scheduleRevisions(Context c, String title) {
+        if (title.startsWith("Revise: ")) return;
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("revise", "[]"));
+            for (int after : StudyRules.REVISE_AFTER) {
+                a.put(new JSONObject().put("title", title).put("due", day(-after)));
+            }
+            sp(c).edit().putString("revise", a.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** Turns revisions that have come due into ordinary goals. */
+    private static void materialiseRevisions(Context c) {
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("revise", "[]")), keep = new JSONArray();
+            List<Goal> l = null;
+            String today = day(0);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                if (o.getString("due").compareTo(today) > 0) {
+                    keep.put(o);
+                    continue;
+                }
+                if (l == null) l = stored(c);
+                String title = "Revise: " + o.getString("title");
+                boolean there = false;
+                for (Goal g : l) there |= g.title.equals(title) && g.doneDay.isEmpty();
+                if (there) continue;
+                Goal g = new Goal();
+                g.id = System.currentTimeMillis() + i;
+                g.created = Usage.midnight(Calendar.getInstance()).getTimeInMillis();
+                g.title = title;
+                l.add(g);
+            }
+            if (keep.length() == a.length()) return;
+            if (l != null) save(c, l);
+            sp(c).edit().putString("revise", keep.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    // ---- Exams
+
+    static class Exam {
+        String name, date;
+        int daysLeft;
+    }
+
+    /** Upcoming exams, nearest first. */
+    static List<Exam> exams(Context c) {
+        List<Exam> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("exams", "[]"));
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            long today = f.parse(day(0)).getTime();
+            for (int i = 0; i < a.length(); i++) {
+                Exam e = new Exam();
+                e.name = a.getJSONObject(i).getString("name");
+                e.date = a.getJSONObject(i).getString("date");
+                e.daysLeft = (int) Math.round((f.parse(e.date).getTime() - today) / 86400000.0);
+                if (e.daysLeft >= 0) out.add(e);
+            }
+        } catch (Exception ignored) {}
+        Collections.sort(out, new Comparator<Exam>() {
+            @Override public int compare(Exam x, Exam y) { return x.date.compareTo(y.date); }
+        });
+        return out;
+    }
+
+    private static void saveExams(Context c, List<Exam> l) {
+        JSONArray a = new JSONArray();
+        try {
+            for (Exam e : l) a.put(new JSONObject().put("name", e.name).put("date", e.date));
+        } catch (Exception ignored) {}
+        sp(c).edit().putString("exams", a.toString()).apply();
+    }
+
+    static void addExam(Context c, String name, String date) {
+        List<Exam> l = exams(c);
+        Exam e = new Exam();
+        e.name = name;
+        e.date = date;
+        l.add(e);
+        saveExams(c, l);
+    }
+
+    static void removeExam(Context c, String name, String date) {
+        List<Exam> l = exams(c);
+        for (int i = l.size() - 1; i >= 0; i--) {
+            if (l.get(i).name.equals(name) && l.get(i).date.equals(date)) l.remove(i);
+        }
+        saveExams(c, l);
     }
 
     // ---- Totals, streak, settings

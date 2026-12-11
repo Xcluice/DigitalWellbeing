@@ -24,6 +24,16 @@
             android:exported="false" />
 
         <activity
+            android:name=".FocusActivity"
+            android:screenOrientation="portrait"
+            android:launchMode="singleTask"
+            android:exported="false" />
+
+        <activity
+            android:name=".InsightsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".StudyActivity"
             android:launchMode="singleTask"
             android:exported="true">

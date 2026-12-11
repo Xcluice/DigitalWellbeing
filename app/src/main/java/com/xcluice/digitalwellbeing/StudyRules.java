@@ -44,4 +44,28 @@ final class StudyRules {
         }
         return lv;
     }
+
+    /** Days after finishing a topic when it should be revised again. */
+    static final int[] REVISE_AFTER = {1, 3, 7, 21};
+
+    private static final String[] NAMES = {"Spark", "Neuron", "Synapse", "Circuit", "Network", "Cortex", "Mastermind"};
+
+    static String levelName(int level) {
+        return NAMES[Math.max(0, Math.min(NAMES.length - 1, (level - 1) / 2))];
+    }
+
+    /** How far through the current level, 0 to 1. */
+    static float levelProgress(int totalMin) {
+        int need = 60;
+        while (totalMin >= need) {
+            totalMin -= need;
+            need += 60;
+        }
+        return totalMin / (float) need;
+    }
+
+    /** Whole minutes of a focus session that count: never more than what was planned. */
+    static int focusMinutes(long elapsedMs, int plannedMin) {
+        return (int) Math.max(0, Math.min(plannedMin, elapsedMs / 60000L));
+    }
 }

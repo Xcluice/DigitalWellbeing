@@ -4,7 +4,6 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
@@ -12,94 +11,151 @@ import android.view.animation.LinearInterpolator;
 
 import java.util.Random;
 
-/** Motion graphics for the study screen: the progress ring with its flame, and the reward burst. */
+/** Motion graphics for the study screens: bars, charts and the reward burst. */
 final class StudyViews {
     private StudyViews() {}
 
     static final int AMBER = 0xFFE0A458;
     static final int SAGE = 0xFF8DB596;
 
-    /** Today's progress ring. The flame in the middle flickers, and is grey until a streak exists. */
-    static class Ring extends View {
+    /** Thin animated progress bar. */
+    static class Bar extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path flame = new Path();
         private final RectF rf = new RectF();
-        private final float d;
-        private final Themes.T th;
-        private float shown, t;
-        private boolean lit;
-        private ValueAnimator fill, loop;
+        private final int track, fill;
+        private float shown;
 
-        Ring(Context c, Themes.T th) {
+        Bar(Context c, int track, int fill) {
             super(c);
-            this.th = th;
-            d = c.getResources().getDisplayMetrics().density;
-            p.setStrokeCap(Paint.Cap.ROUND);
+            this.track = track;
+            this.fill = fill;
         }
 
-        void set(float progress, boolean lit) {
-            this.lit = lit;
-            if (fill != null) fill.cancel();
-            fill = ValueAnimator.ofFloat(shown, Math.min(1f, progress));
-            fill.setDuration(900);
-            fill.setInterpolator(new DecelerateInterpolator(1.8f));
-            fill.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                @Override public void onAnimationUpdate(ValueAnimator a) {
-                    shown = (float) a.getAnimatedValue();
+        void set(float to) {
+            ValueAnimator a = ValueAnimator.ofFloat(shown, Math.max(0f, Math.min(1f, to)));
+            a.setDuration(800);
+            a.setInterpolator(new DecelerateInterpolator(1.8f));
+            a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator an) {
+                    shown = (float) an.getAnimatedValue();
                     invalidate();
                 }
             });
-            fill.start();
+            a.start();
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            float h = getHeight();
+            rf.set(0, 0, getWidth(), h);
+            p.setColor(track);
+            cv.drawRoundRect(rf, h / 2, h / 2, p);
+            if (shown <= 0) return;
+            rf.right = Math.max(h, getWidth() * shown);
+            p.setColor(fill);
+            cv.drawRoundRect(rf, h / 2, h / 2, p);
+        }
+    }
+
+    /** Seven bars that grow in one after another, with a dashed line at the daily target. */
+    static class Week extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rf = new RectF();
+        private final int[] mins;
+        private final String[] labels;
+        private final int target;
+        private final Themes.T th;
+        private final float d;
+        private float t;
+
+        Week(Context c, Themes.T th, int[] mins, String[] labels, int target) {
+            super(c);
+            this.th = th;
+            this.mins = mins;
+            this.labels = labels;
+            this.target = target;
+            d = c.getResources().getDisplayMetrics().density;
         }
 
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            loop = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
-            loop.setDuration(1600);
-            loop.setRepeatCount(ValueAnimator.INFINITE);
-            loop.setInterpolator(new LinearInterpolator());
-            loop.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                @Override public void onAnimationUpdate(ValueAnimator a) {
-                    t = (float) a.getAnimatedValue();
+            ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+            a.setDuration(1100);
+            a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator an) {
+                    t = (float) an.getAnimatedValue();
                     invalidate();
                 }
             });
-            loop.start();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            if (loop != null) loop.cancel();
-            super.onDetachedFromWindow();
+            a.start();
         }
 
         @Override protected void onDraw(Canvas cv) {
-            float cx = getWidth() / 2f, cy = getHeight() / 2f;
-            float r = Math.min(cx, cy) - 10 * d;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(10 * d);
-            p.setColor(th.div);
-            cv.drawCircle(cx, cy, r, p);
-            rf.set(cx - r, cy - r, cx + r, cy + r);
-            p.setColor(shown >= 1f ? SAGE : th.text);
-            if (shown > 0.001f) cv.drawArc(rf, -90, 360 * shown, false, p);
+            int max = target;
+            for (int m : mins) max = Math.max(max, m);
+            float slot = getWidth() / (float) mins.length, bottom = getHeight() - 24 * d, top = 20 * d;
+            float ty = bottom - (bottom - top) * target / max;
+            p.setColor(th.grid);
+            for (float x = 0; x < getWidth(); x += 10 * d) cv.drawRect(x, ty, x + 5 * d, ty + d, p);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(11 * d);
+            for (int i = 0; i < mins.length; i++) {
+                float grow = Math.max(0f, Math.min(1f, t * 1.8f - i * 0.12f));
+                float h = Math.max(4 * d, (bottom - top) * mins[i] / max * grow);
+                float cx = slot * i + slot / 2;
+                rf.set(cx - slot * 0.24f, bottom - h, cx + slot * 0.24f, bottom);
+                p.setColor(mins[i] >= target ? SAGE : mins[i] > 0 ? th.text : th.div);
+                cv.drawRoundRect(rf, 6 * d, 6 * d, p);
+                p.setColor(th.sub);
+                cv.drawText(labels[i], cx, getHeight() - 6 * d, p);
+                if (mins[i] > 0) cv.drawText(mins[i] + "m", cx, bottom - h - 6 * d, p);
+            }
+        }
+    }
 
-            p.setStyle(Paint.Style.FILL);
-            float h = r * 0.9f;
-            float sway = (float) Math.sin(t) * h * 0.06f;
-            float stretch = 1f + (float) Math.sin(t * 2) * 0.04f;
-            drawFlame(cv, cx, cy + h * 0.5f, h * stretch, sway, lit ? AMBER : th.grid);
-            drawFlame(cv, cx, cy + h * 0.46f, h * 0.52f / stretch, -sway * 0.6f, th.bg);
+    /** Twelve weeks of days as neurons: brighter means more study. The newest day is bottom right. */
+    static class Heat extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] mins; // index 0 is today
+        private final int target;
+        private final Themes.T th;
+        private float t;
+
+        Heat(Context c, Themes.T th, int[] mins, int target) {
+            super(c);
+            this.th = th;
+            this.mins = mins;
+            this.target = target;
         }
 
-        private void drawFlame(Canvas cv, float x, float base, float h, float sway, int color) {
-            float w = h * 0.36f;
-            flame.reset();
-            flame.moveTo(x + sway, base - h);
-            flame.cubicTo(x + w * 0.4f, base - h * 0.68f, x + w, base - h * 0.52f, x + w, base - h * 0.3f);
-            flame.cubicTo(x + w, base + h * 0.02f, x - w, base + h * 0.02f, x - w, base - h * 0.3f);
-            flame.cubicTo(x - w, base - h * 0.5f, x - w * 0.35f, base - h * 0.62f, x + sway, base - h);
-            p.setColor(color);
-            cv.drawPath(flame, p);
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+            a.setDuration(1400);
+            a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator an) {
+                    t = (float) an.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            a.start();
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            int width = MeasureSpec.getSize(w);
+            setMeasuredDimension(width, width * 7 / 12);
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            float cell = getWidth() / 12f;
+            for (int i = 0; i < 84 && i < mins.length; i++) {
+                int pos = 83 - i;
+                float cx = (pos / 7) * cell + cell / 2, cy = (pos % 7) * cell + cell / 2;
+                float show = Math.max(0f, Math.min(1f, t * 2f - pos / 84f));
+                float f = Math.min(1f, mins[i] / (float) target);
+                p.setColor(f >= 1f ? SAGE : mins[i] > 0 ? th.text : th.div);
+                if (mins[i] > 0 && f < 1f) p.setAlpha((int) (90 + 140 * f));
+                cv.drawCircle(cx, cy, cell * (0.18f + 0.18f * f) * show, p);
+            }
         }
     }
 

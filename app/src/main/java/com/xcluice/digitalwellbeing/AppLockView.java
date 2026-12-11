@@ -60,7 +60,8 @@ public class AppLockView extends FrameLayout {
 
         title = new TextView(c);
         final boolean study = Study.LOCK.equals(packId);
-        title.setText(study ? "Earn " + label + " first" : pack != null ? pack.name + " pack is locked" : label + " timer is up");
+        final boolean focusing = study && Study.focusRunning(getContext());
+        title.setText(focusing ? "Stay with it" : study ? "Earn " + label + " first" : pack != null ? pack.name + " pack is locked" : label + " timer is up");
         title.setTextColor(th.text);
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
@@ -69,7 +70,9 @@ public class AppLockView extends FrameLayout {
         root.addView(title, tp);
 
         sub = new TextView(c);
-        sub.setText(study
+        sub.setText(focusing
+                ? label + " is locked until your focus session ends."
+                : study
                 ? "You have no earned screen time left. Finish a study goal to unlock it."
                 : pack != null
                 ? "Your " + pack.pkgs.size() + " apps in this pack have used their combined limit of "
@@ -85,7 +88,7 @@ public class AppLockView extends FrameLayout {
         root.addView(sub, sp);
 
         close = new TextView(c);
-        close.setText(study ? "Open my goals" : "Close app");
+        close.setText(focusing ? "Back to focus" : study ? "Open my goals" : "Close app");
         close.setTextColor(th.bg);
         close.setTextSize(15);
         close.setGravity(Gravity.CENTER);
@@ -97,7 +100,8 @@ public class AppLockView extends FrameLayout {
         close.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) {
                 closeIt();
-                if (study) getContext().startActivity(new android.content.Intent(getContext(), StudyActivity.class)
+                if (study) getContext().startActivity(new android.content.Intent(getContext(),
+                        focusing ? FocusActivity.class : StudyActivity.class)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         });
