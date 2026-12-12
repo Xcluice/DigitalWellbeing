@@ -15,6 +15,7 @@ import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -27,7 +28,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Gemini-style Neuro UI design system: obsidian surfaces, hairline rims, subtle aurora, and crisp vectors. */
+/** Design system for the study screens: obsidian surfaces, hairline rims, subtle aurora, and crisp vectors. */
 final class Ui {
     static final int BG = 0xFF0A0B0F;
     static final int CARD = 0xFF12151E;
@@ -38,7 +39,6 @@ final class Ui {
     static final int TEXT = 0xFFF3F5FA;
     static final int MUTED = 0xFF8A91A8;
 
-    // Restrained Gemini twilight accents (calm, luminous, never harsh neon).
     static final int BLUE = 0xFF8AB4F8;
     static final int IRIS = 0xFFA89CFF;
     static final int CYAN = 0xFF7BC8D6;
@@ -53,15 +53,31 @@ final class Ui {
         d = c.getResources().getDisplayMetrics().density;
     }
 
+    /** Edge-to-edge transparent status bar so the top bar never looks thick or heavy. */
     static void window(Activity a, int bg) {
         Window w = a.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(bg));
-        w.setStatusBarColor(bg);
+        w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(Color.TRANSPARENT);
         w.setNavigationBarColor(bg);
-        w.getDecorView().setSystemUiVisibility(0);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        w.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
     }
 
     int dp(float v) { return (int) (v * d + 0.5f); }
+
+    /** Compact top padding accounting for the transparent status bar height. */
+    int topPad(int extraDp) {
+        int resId = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int sb = resId > 0 ? c.getResources().getDimensionPixelSize(resId) : dp(24);
+        return sb + dp(extraDp);
+    }
 
     TextView text(String s, float sp, int color) {
         TextView t = new TextView(c);
@@ -118,7 +134,7 @@ final class Ui {
         return g;
     }
 
-    /** Elevated obsidian neuro card with subtle top-to-bottom sheen and crisp hairline rim. */
+    /** Elevated obsidian card with subtle top-to-bottom sheen and crisp hairline rim. */
     GradientDrawable cardBg(int radiusDp, int strokeColor) {
         GradientDrawable g = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -128,7 +144,7 @@ final class Ui {
         return g;
     }
 
-    /** Subtle Gemini horizontal gradient fill for primary CTAs and badges. */
+    /** Smooth horizontal gradient fill for primary buttons and badges. */
     GradientDrawable geminiFill(int radiusDp) {
         GradientDrawable g = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -163,7 +179,7 @@ final class Ui {
         return v;
     }
 
-    /** Primary button with luminous Gemini gradient, or frosted hairline secondary button. */
+    /** Primary button with smooth gradient, or frosted hairline secondary button. */
     TextView button(String s, boolean primary, Runnable r) {
         TextView t = text(s, 15, primary ? BG : TEXT);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -174,7 +190,7 @@ final class Ui {
         return t;
     }
 
-    /** Pill badge with a tiny 4-point Gemini sparkle. */
+    /** Pill badge with a tiny 4-point sparkle. */
     LinearLayout pillBadge(String s, int accent) {
         LinearLayout l = line();
         l.setPadding(dp(11), dp(6), dp(13), dp(6));
@@ -188,7 +204,7 @@ final class Ui {
         return l;
     }
 
-    /** A rounded choice; call select to switch it between selected and resting neuro states. */
+    /** A rounded choice; call select to switch it between selected and resting states. */
     TextView chip(String s, Runnable r) {
         TextView t = text(s, 14, TEXT);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -222,7 +238,7 @@ final class Ui {
         return l;
     }
 
-    /** A Gemini Neuro sheet that slides up from the bottom, its contents rising in one by one. */
+    /** A sheet that slides up from the bottom, its contents rising in one by one. */
     Dialog sheet(String label, String heading, View... content) {
         final Dialog dg = new Dialog((Activity) c);
         dg.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -322,7 +338,6 @@ final class Ui {
                 cv.drawLine(10, 16, 10, 4, p);
                 cv.drawLine(16, 16, 16, 8, p);
             } else if (kind == SPARKLE) {
-                // Signature 4-point Gemini star.
                 p.setStyle(Paint.Style.FILL);
                 path.reset();
                 path.moveTo(10f, 1.5f);
@@ -346,7 +361,7 @@ final class Ui {
         }
     }
 
-    /** Soft breathing Gemini twilight aurora at the top of a screen. Zero allocations per frame. */
+    /** Soft breathing twilight aurora behind the top of a screen. Zero allocations per frame. */
     static class AuroraBg extends View {
         private final Paint p1 = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint p2 = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -363,10 +378,10 @@ final class Ui {
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             if (w <= 0 || h <= 0) return;
             float r = Math.max(w * 0.72f, 1f);
-            g1 = new RadialGradient(w * 0.22f, h * 0.08f, r,
+            g1 = new RadialGradient(w * 0.22f, h * 0.05f, r,
                     new int[]{0x268AB4F8, 0x0D8AB4F8, 0x008AB4F8},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-            g2 = new RadialGradient(w * 0.82f, h * 0.14f, r * 0.9f,
+            g2 = new RadialGradient(w * 0.82f, h * 0.10f, r * 0.9f,
                     new int[]{0x22A89CFF, 0x0BA89CFF, 0x00A89CFF},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
             p1.setShader(g1);
@@ -407,7 +422,7 @@ final class Ui {
         }
     }
 
-    /** Floating Gemini Focus Orb with a slowly rotating iridescent halo ring. */
+    /** Floating Focus Orb with a slowly rotating iridescent halo ring. */
     static class GeminiOrbButton extends FrameLayout {
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -470,7 +485,7 @@ final class Ui {
         }
     }
 
-    /** On/off switch with smooth Gemini Blue color transition and sliding thumb. */
+    /** On/off switch with smooth color transition and sliding thumb. */
     static class Toggle extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;

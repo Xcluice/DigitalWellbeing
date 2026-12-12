@@ -12,7 +12,7 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
 
-/** Gemini Neuro Insights: hero level card, weekly capsules, 12-week synaptic constellation, and bento totals. */
+/** Insights: hero level card, weekly capsules, 12-week activity map, and bento totals. */
 public class InsightsActivity extends Activity {
     private Ui k;
 
@@ -43,9 +43,9 @@ public class InsightsActivity extends Activity {
         root.addView(new Ui.AuroraBg(this), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = k.column();
-        col.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(34));
+        col.setPadding(k.dp(20), k.topPad(6), k.dp(20), k.dp(34));
 
-        // Top bar with back orb + Insights title.
+        // Compact top bar with back button + Insights title.
         LinearLayout topBar = k.line();
         FrameLayout back = new FrameLayout(this);
         back.setBackground(k.outline(Ui.CARD, Ui.LINE, 20));
@@ -54,16 +54,15 @@ public class InsightsActivity extends Activity {
         k.tap(back, new Runnable() {
             @Override public void run() { finish(); }
         });
-        topBar.addView(back, new LinearLayout.LayoutParams(k.dp(38), k.dp(38)));
+        topBar.addView(back, new LinearLayout.LayoutParams(k.dp(36), k.dp(36)));
         TextView title = k.light("Insights", 24);
         title.setPadding(k.dp(14), 0, 0, 0);
         topBar.addView(title, k.weight(0));
-        topBar.addView(k.pillBadge("Neuro", Ui.BLUE));
         col.addView(topBar);
 
         int total = Study.total(this), level = StudyRules.level(total), streak = Study.streak(this);
 
-        // Hero level card with luminous Gemini gradient progress.
+        // Hero level card.
         LinearLayout head = k.glowCard(Ui.IRIS);
         LinearLayout lvlTop = k.line();
         lvlTop.addView(k.pillBadge("Level " + level, Ui.IRIS));
@@ -76,7 +75,7 @@ public class InsightsActivity extends Activity {
         bar.set(StudyRules.levelProgress(total));
         head.addView(k.text(fmt(StudyRules.toNextLevel(total)) + " to level " + (level + 1), 13, Ui.MUTED),
                 k.margin(10));
-        col.addView(head, k.margin(18));
+        col.addView(head, k.margin(16));
 
         // This week card.
         LinearLayout wk = k.card();
@@ -89,10 +88,10 @@ public class InsightsActivity extends Activity {
         wk.addView(new StudyViews.Week(this, week, labels, Study.target(this)), wp);
         col.addView(wk, k.margin(14));
 
-        // 12-week synaptic constellation heatmap.
+        // 12-week activity map.
         LinearLayout hm = k.card();
         LinearLayout hmTop = k.line();
-        hmTop.addView(k.label("12-week neural map"), k.weight(0));
+        hmTop.addView(k.label("12 weeks"), k.weight(0));
         hmTop.addView(k.text("84 days", 12, Ui.MUTED));
         hm.addView(hmTop);
         hm.addView(new StudyViews.Heat(this, days, Study.target(this)), k.margin(14));

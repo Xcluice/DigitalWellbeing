@@ -10,7 +10,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -31,7 +30,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Force-update gate styled in Gemini Neuro UI with a "What's new" changelog card from GitHub Releases.
+ * Force-update gate with a "What's new" changelog card from GitHub Releases.
  */
 public class UpdateActivity extends Activity {
     private static final int IDLE = 0, DOWNLOADING = 1, INSTALLING = 2;
@@ -73,15 +72,15 @@ public class UpdateActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding((int) (26 * d), (int) (56 * d), (int) (26 * d), (int) (32 * d));
+        col.setPadding((int) (26 * d), k.topPad(26), (int) (26 * d), (int) (32 * d));
 
         glyph = new Glyph(this, Ui.BLUE, Ui.LINE);
-        col.addView(glyph, new LinearLayout.LayoutParams((int) (186 * d), (int) (186 * d)));
+        col.addView(glyph, new LinearLayout.LayoutParams((int) (180 * d), (int) (180 * d)));
 
         title = k.light("Update available", 28);
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-        tp.topMargin = (int) (20 * d);
+        tp.topMargin = (int) (18 * d);
         col.addView(title, tp);
 
         sub = text("StudyWellbeing won't work until you update. "
@@ -106,14 +105,14 @@ public class UpdateActivity extends Activity {
         notesTv.setLineSpacing(0, 1.3f);
         notesCard.addView(notesTv, k.margin(8));
         LinearLayout.LayoutParams ncp = new LinearLayout.LayoutParams(-1, -2);
-        ncp.topMargin = k.dp(22);
+        ncp.topMargin = k.dp(20);
         col.addView(notesCard, ncp);
 
         button = k.button("Update now", true, new Runnable() {
             @Override public void run() { start(); }
         });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
-        bp.topMargin = (int) (24 * d);
+        bp.topMargin = (int) (22 * d);
         col.addView(button, bp);
 
         status = text("Your timers, goals, and settings stay as they are.", 13, Ui.MUTED);

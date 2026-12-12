@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Today: Gemini Neuro home with interactive 3D neuro sphere, bento cards, goal cards, and floating neuro dock. */
+/** Today: interactive 3D sphere, bento cards, goal cards, and floating dock. */
 public class StudyActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Ui k;
@@ -68,7 +68,7 @@ public class StudyActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout col = k.column();
-        col.setPadding(k.dp(20), k.dp(20), k.dp(20), k.dp(132));
+        col.setPadding(k.dp(20), k.topPad(6), k.dp(20), k.dp(132));
         sv.addView(col);
         root.addView(sv);
 
@@ -83,7 +83,7 @@ public class StudyActivity extends Activity {
         dateTv.setPadding(k.dp(6), 0, 0, 0);
         dateRow.addView(dateTv);
         names.addView(dateRow);
-        names.addView(k.light("Today", 28), k.margin(4));
+        names.addView(k.light("Today", 26), k.margin(3));
         head.addView(names, k.weight(0));
 
         LinearLayout streak = k.line();
@@ -95,7 +95,7 @@ public class StudyActivity extends Activity {
         streakTv = k.medium("", 12, Ui.TEXT);
         streakTv.setPadding(k.dp(7), 0, 0, 0);
         streak.addView(streakTv);
-        head.addView(streak, new LinearLayout.LayoutParams(-2, k.dp(36)));
+        head.addView(streak, new LinearLayout.LayoutParams(-2, k.dp(34)));
 
         FrameLayout gear = new FrameLayout(this);
         gear.setBackground(k.outline(Ui.CARD, Ui.LINE, 20));
@@ -104,7 +104,7 @@ public class StudyActivity extends Activity {
         k.tap(gear, new Runnable() {
             @Override public void run() { menu(); }
         });
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(k.dp(38), k.dp(38));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(k.dp(36), k.dp(36));
         gp.leftMargin = k.dp(8);
         head.addView(gear, gp);
         col.addView(head);
@@ -112,7 +112,7 @@ public class StudyActivity extends Activity {
         warnings = k.column();
         col.addView(warnings);
 
-        // Interactive 3D Gemini Neuro Sphere with today's minutes in the center.
+        // Interactive 3D Sphere with today's minutes in the center.
         FrameLayout hero = new FrameLayout(this);
         orb = new NeuralView(this, false);
         hero.addView(orb, new FrameLayout.LayoutParams(-1, -1));
@@ -138,8 +138,8 @@ public class StudyActivity extends Activity {
         mid.addView(pctPill, pp);
 
         hero.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, k.dp(310));
-        hp.setMargins(-k.dp(20), k.dp(4), -k.dp(20), 0);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, k.dp(300));
+        hp.setMargins(-k.dp(20), k.dp(2), -k.dp(20), 0);
         col.addView(hero, hp);
 
         // Bento stat cards: Earned time & Next exam.
@@ -183,7 +183,7 @@ public class StudyActivity extends Activity {
         cards.addView(exam, k.weight(10));
         col.addView(cards);
 
-        // Goals header + neuro goal cards.
+        // Goals header + goal cards.
         LinearLayout goalHead = k.line();
         goalHead.addView(k.label("Today's goals"), k.weight(0));
         LinearLayout addBtn = k.line();
@@ -228,7 +228,7 @@ public class StudyActivity extends Activity {
         return p;
     }
 
-    /** Floating Gemini Neuro Dock: Today, animated Gemini Focus Orb, Insights. */
+    /** Floating Dock: Today, animated Focus Orb, Insights. */
     private View nav() {
         FrameLayout box = new FrameLayout(this);
         LinearLayout bar = k.line();
