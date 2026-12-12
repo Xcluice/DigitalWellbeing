@@ -4,8 +4,10 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,18 +23,17 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Full-screen focus session on black. The neural field wakes up as time passes. Ending early needs a
- * three second hold. Afterwards a short breathing break runs.
+ * Full-screen Gemini Neuro focus immersion on OLED black. The interactive 3D neural core wakes up
+ * as time passes. Ending early requires a 3-second gradient hold, followed by a calm box-breathing break.
  */
 public class FocusActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Noise noise = new Noise();
     private boolean wantNoise, resting;
     private NeuralView field;
-    private TextView clock, hint, noisy, quiet;
+    private TextView clock, hint, noisy, quiet, head;
     private HoldButton end;
     private LinearLayout sounds, bottom;
-    private TextView head;
     private Breather breather;
     private Ui k;
 
@@ -62,20 +63,31 @@ public class FocusActivity extends Activity {
         field = new NeuralView(this, true);
         root.addView(field, new FrameLayout.LayoutParams(-1, -1));
 
-        head = k.label("Deep focus \u00b7 apps locked");
+        LinearLayout topPill = k.line();
+        topPill.setPadding(k.dp(14), k.dp(8), k.dp(16), k.dp(8));
+        topPill.setBackground(k.outline(0xCC11141E, 0x448AB4F8, 22));
+        topPill.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 12),
+                new LinearLayout.LayoutParams(k.dp(14), k.dp(14)));
+        head = k.label("Deep focus · apps locked");
+        head.setTextColor(Ui.BLUE);
+        head.setPadding(k.dp(7), 0, 0, 0);
+        topPill.addView(head);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        hp.topMargin = k.dp(34);
-        root.addView(head, hp);
+        hp.topMargin = k.dp(30);
+        root.addView(topPill, hp);
 
         LinearLayout mid = k.column();
         mid.setGravity(Gravity.CENTER_HORIZONTAL);
-        clock = k.light("", 72);
+        clock = k.light("", 74);
         mid.addView(clock, new LinearLayout.LayoutParams(-2, -2));
         hint = k.text(Study.focusTitle(this), 13, Ui.MUTED);
         hint.setGravity(Gravity.CENTER);
-        hint.setMaxWidth(k.dp(240));
-        hint.setPadding(0, k.dp(10), 0, 0);
-        mid.addView(hint, new LinearLayout.LayoutParams(-2, -2));
+        hint.setMaxWidth(k.dp(250));
+        hint.setPadding(k.dp(14), k.dp(6), k.dp(14), k.dp(6));
+        hint.setBackground(k.outline(0x9911141E, Ui.LINE_SOFT, 16));
+        LinearLayout.LayoutParams hip = new LinearLayout.LayoutParams(-2, -2);
+        hip.topMargin = k.dp(12);
+        mid.addView(hint, hip);
         root.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         breather = new Breather(this);
@@ -100,8 +112,8 @@ public class FocusActivity extends Activity {
         bp.setMargins(k.dp(22), 0, k.dp(22), k.dp(26));
         root.addView(bottom, bp);
         setContentView(root);
-        Fx.rise(mid, k.dp(40), 0, 700);
-        Fx.rise(bottom, k.dp(60), 250, 600);
+        Fx.rise(mid, k.dp(36), 0, 700);
+        Fx.rise(bottom, k.dp(54), 220, 560);
     }
 
     @Override
@@ -143,7 +155,7 @@ public class FocusActivity extends Activity {
         resting = true;
         getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         field.setLit(1f);
-        field.animate().alpha(0.25f).setDuration(900).start();
+        field.animate().alpha(0.22f).setDuration(900).start();
         clock.setText(r[0] + " min");
         clock.setTextSize(44);
         head.setText("Session complete");
@@ -158,17 +170,17 @@ public class FocusActivity extends Activity {
         }));
     }
 
-    /** Reads the waiting result but leaves it for the home screen, which celebrates it. */
     private long[] peekResult() {
         int m = getSharedPreferences("study", MODE_PRIVATE).getInt("r_min", 0);
         return m == 0 ? null : new long[]{m};
     }
 
-    /** Fills while held; ends the session when full. */
+    /** Fills with a luminous Gemini gradient while held; ends the session when full. */
     private class HoldButton extends View {
         private static final long NEED = 3000;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rf = new RectF();
+        private LinearGradient fillGrad;
         private long downAt;
 
         HoldButton(Context c) { super(c); }
@@ -180,10 +192,19 @@ public class FocusActivity extends Activity {
             }
         };
 
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            if (w > 0) {
+                fillGrad = new LinearGradient(0, 0, w, 0,
+                        new int[]{0x888AB4F8, 0x88A89CFF, 0x887BC8D6},
+                        null, Shader.TileMode.CLAMP);
+            }
+        }
+
         @Override public boolean onTouchEvent(MotionEvent e) {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     downAt = SystemClock.uptimeMillis();
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     ui.postDelayed(done, NEED);
                     invalidate();
                     return true;
@@ -201,30 +222,39 @@ public class FocusActivity extends Activity {
         @Override protected void onDraw(Canvas cv) {
             float h = getHeight(), w = getWidth();
             rf.set(1, 1, w - 1, h - 1);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(k.dp(1));
-            p.setColor(Ui.LINE);
-            cv.drawRoundRect(rf, h / 2, h / 2, p);
+            p.setShader(null);
             p.setStyle(Paint.Style.FILL);
+            p.setColor(0xCC11141E);
+            cv.drawRoundRect(rf, h / 2, h / 2, p);
+
             if (downAt > 0) {
                 float f = Math.min(1f, (SystemClock.uptimeMillis() - downAt) / (float) NEED);
                 cv.save();
                 cv.clipRect(0, 0, w * f, h);
-                p.setColor(0x66D9B98A);
+                p.setShader(fillGrad);
                 cv.drawRoundRect(rf, h / 2, h / 2, p);
+                p.setShader(null);
                 cv.restore();
                 postInvalidateOnAnimation();
             }
-            p.setColor(Ui.MUTED);
+
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(k.dp(1));
+            p.setColor(downAt > 0 ? Ui.BLUE : Ui.LINE);
+            cv.drawRoundRect(rf, h / 2, h / 2, p);
+
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(downAt > 0 ? Ui.TEXT : Ui.MUTED);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(k.dp(14));
-            cv.drawText("Hold to end", w / 2, h / 2 + k.dp(5), p);
+            cv.drawText(downAt > 0 ? "Keep holding…" : "Hold to end", w / 2, h / 2 + k.dp(5), p);
         }
     }
 
-    /** Box breathing: in 4, hold 4, out 4, hold 4. */
+    /** Box breathing with Gemini twilight aura rings: in 4, hold 4, out 4, hold 4. */
     private class Breather extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] ringColors = {Ui.BLUE, Ui.IRIS, Ui.CYAN};
         private ValueAnimator a;
         private float t;
 
@@ -258,13 +288,13 @@ public class FocusActivity extends Activity {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, base = getWidth() * 0.16f;
             float r = base + base * size;
             for (int i = 3; i >= 1; i--) {
-                p.setColor(0xFF9DB5A0);
-                p.setAlpha(26 * (4 - i));
-                cv.drawCircle(cx, cy, r + i * k.dp(12), p);
+                p.setColor(ringColors[i - 1]);
+                p.setAlpha(28 * (4 - i));
+                cv.drawCircle(cx, cy, r + i * k.dp(13), p);
             }
-            p.setColor(0xFFFFFFFF);
+            p.setColor(Ui.TEXT);
             cv.drawCircle(cx, cy, r, p);
-            p.setColor(0xFF000000);
+            p.setColor(Ui.BG);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(k.dp(18));
             cv.drawText(phase == 0 ? "Breathe in" : phase == 2 ? "Breathe out" : "Hold", cx, cy + k.dp(6), p);

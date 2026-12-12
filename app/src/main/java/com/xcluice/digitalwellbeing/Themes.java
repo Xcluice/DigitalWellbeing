@@ -27,6 +27,7 @@ final class Themes {
     }
 
     static final T[] ALL = {
+            new T("Gemini Neuro", 0xFF0A0B0F, 0xFFF3F5FA, 0xFF8B92A8, 0xFF232736, 0xFF383E54, 0xFF131620, false),
             new T("Dark Grey", 0xFF1F1F1F, 0xFFFFFFFF, 0xFFBDC1C6, 0xFF3C4043, 0xFF5F6368, 0xFF2B2B2B, false),
             new T("Pure Black", 0xFF000000, 0xFFFFFFFF, 0xFFB0B3B8, 0xFF2A2A2A, 0xFF3A3A3A, 0xFF121212, false),
             new T("Graphite", 0xFF2D2F33, 0xFFF1F3F4, 0xFFBDC1C6, 0xFF45484D, 0xFF5F6368, 0xFF383B40, false),

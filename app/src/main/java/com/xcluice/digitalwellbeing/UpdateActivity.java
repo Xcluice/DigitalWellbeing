@@ -18,11 +18,11 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.InputStream;
@@ -31,32 +31,34 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Force-update gate. When a newer build exists the app shows only this screen until the update is
- * installed. Grey / white / black only, animated, back button does not get past it.
+ * Force-update gate styled in Gemini Neuro UI with a "What's new" changelog card from GitHub Releases.
  */
 public class UpdateActivity extends Activity {
     private static final int IDLE = 0, DOWNLOADING = 1, INSTALLING = 2;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private Themes.T th;
+    private Ui k;
     private float d;
     private Glyph glyph;
-    private TextView title, sub, status, button;
+    private TextView title, sub, status, button, notesTv;
+    private LinearLayout notesCard;
     private int state = IDLE;
     private boolean sawPause;
-    private String url;
+    private String url, notes;
     private int build;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        th = Themes.get(this);
-        Themes.applyWindow(this);
+        Ui.window(this, Ui.BG);
+        k = new Ui(this);
         d = getResources().getDisplayMetrics().density;
 
         build = getIntent().getIntExtra("build", Updater.forceBuild(this));
         url = getIntent().getStringExtra("url");
+        notes = getIntent().getStringExtra("notes");
         if (url == null) url = Updater.forceUrl(this);
+        if (notes == null) notes = Updater.forceNotes(this);
         if (build <= Updater.installed(this) && build > 0) {
             startActivity(new Intent(this, StudyActivity.class));
             finish();
@@ -64,63 +66,76 @@ public class UpdateActivity extends Activity {
         }
 
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(th.bg);
-        frame.addView(new Fx.Particles(this, th.text, 24), new FrameLayout.LayoutParams(-1, -1));
+        frame.setBackgroundColor(Ui.BG);
+        frame.addView(new Ui.AuroraBg(this), new FrameLayout.LayoutParams(-1, -1));
+        frame.addView(new Fx.Particles(this, Ui.BLUE, 20), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding((int) (32 * d), (int) (84 * d), (int) (32 * d), (int) (32 * d));
+        col.setPadding((int) (26 * d), (int) (56 * d), (int) (26 * d), (int) (32 * d));
 
-        glyph = new Glyph(this, th.text, th.grid);
-        col.addView(glyph, new LinearLayout.LayoutParams((int) (210 * d), (int) (210 * d)));
+        glyph = new Glyph(this, Ui.BLUE, Ui.LINE);
+        col.addView(glyph, new LinearLayout.LayoutParams((int) (186 * d), (int) (186 * d)));
 
-        title = text("Update required", 26, th.text);
-        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title = k.light("Update available", 28);
+        title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-        tp.topMargin = (int) (26 * d);
+        tp.topMargin = (int) (20 * d);
         col.addView(title, tp);
 
         sub = text("StudyWellbeing won't work until you update. "
-                + (build > 0 ? "Build " + build + " is ready, you're on build " + Updater.installed(this) + "."
-                : "A newer build is ready."), 15, th.sub);
-        sub.setLineSpacing(0, 1.2f);
+                + (build > 0 ? "Build " + build + " is ready (you're on build " + Updater.installed(this) + ")."
+                : "A newer build is ready."), 14, Ui.MUTED);
+        sub.setLineSpacing(0, 1.25f);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
-        sp.topMargin = (int) (14 * d);
+        sp.topMargin = (int) (10 * d);
         col.addView(sub, sp);
 
-        button = text("Update now", 16, th.bg);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.text);
-        g.setCornerRadius(26 * d);
-        button.setBackground(g);
-        button.setPadding((int) (48 * d), (int) (14 * d), (int) (48 * d), (int) (14 * d));
-        button.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { start(); }
+        // "What's new" changelog card.
+        notesCard = k.glowCard(Ui.BLUE);
+        LinearLayout nHead = k.line();
+        nHead.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 13),
+                new LinearLayout.LayoutParams(k.dp(15), k.dp(15)));
+        TextView nLabel = k.label("What's new");
+        nLabel.setTextColor(Ui.BLUE);
+        nLabel.setPadding(k.dp(6), 0, 0, 0);
+        nHead.addView(nLabel);
+        notesCard.addView(nHead);
+        notesTv = k.text(notes != null && !notes.isEmpty() ? notes : "Performance, visual polish, and stability improvements.", 13, Ui.TEXT);
+        notesTv.setLineSpacing(0, 1.3f);
+        notesCard.addView(notesTv, k.margin(8));
+        LinearLayout.LayoutParams ncp = new LinearLayout.LayoutParams(-1, -2);
+        ncp.topMargin = k.dp(22);
+        col.addView(notesCard, ncp);
+
+        button = k.button("Update now", true, new Runnable() {
+            @Override public void run() { start(); }
         });
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-        bp.topMargin = (int) (40 * d);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = (int) (24 * d);
         col.addView(button, bp);
 
-        status = text("Your timers and settings stay as they are.", 13, th.sub);
+        status = text("Your timers, goals, and settings stay as they are.", 13, Ui.MUTED);
         LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
-        stp.topMargin = (int) (18 * d);
+        stp.topMargin = (int) (16 * d);
         col.addView(status, stp);
 
-        frame.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(col);
+        frame.addView(sv, new FrameLayout.LayoutParams(-1, -1));
         setContentView(frame);
-        Fx.press(button);
 
-        // Entrance: the glyph pops in, then everything rises one after another.
         glyph.setAlpha(0f);
         glyph.setScaleX(0.5f);
         glyph.setScaleY(0.5f);
         glyph.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(520)
-                .setInterpolator(new OvershootInterpolator(2.2f)).start();
-        View[] rise = {title, sub, button, status};
-        for (int i = 0; i < rise.length; i++) Fx.rise(rise[i], 22 * d, 220 + i * 110L, 400);
+                .setInterpolator(new OvershootInterpolator(2.1f)).start();
+        View[] rise = {title, sub, notesCard, button, status};
+        for (int i = 0; i < rise.length; i++) Fx.rise(rise[i], 22 * d, 180 + i * 95L, 380);
 
-        if (url == null) fetchInfo();
+        if (url == null || notes == null || notes.isEmpty()) fetchInfo();
     }
 
     private TextView text(String s, int sp, int color) {
@@ -139,7 +154,14 @@ public class UpdateActivity extends Activity {
                     final Updater.Info i = Updater.fetch();
                     if (i == null) return;
                     ui.post(new Runnable() {
-                        @Override public void run() { url = i.url; build = i.build; }
+                        @Override public void run() {
+                            url = i.url;
+                            build = i.build;
+                            if (i.notes != null && !i.notes.isEmpty()) {
+                                notes = i.notes;
+                                notesTv.setText(notes);
+                            }
+                        }
                     });
                 } catch (Exception ignored) {}
             }
@@ -150,13 +172,11 @@ public class UpdateActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (state == INSTALLING && sawPause) {
-            // Came back from the system installer without updating (cancelled).
             sawPause = false;
             setState(IDLE);
             status.setText("The install was cancelled. Tap Update now to try again.");
         }
         if (Updater.installed(this) >= Updater.forceBuild(this)) {
-            // Updated while this screen was open, or the pending build was already installed.
             Updater.clearForce(this);
         }
     }
@@ -171,7 +191,7 @@ public class UpdateActivity extends Activity {
         state = s;
         glyph.setMode(s);
         button.setEnabled(s == IDLE);
-        button.animate().alpha(s == IDLE ? 1f : 0.35f).setDuration(200).start();
+        button.animate().alpha(s == IDLE ? 1f : 0.45f).setDuration(200).start();
         button.setText(s == IDLE ? "Update now" : s == DOWNLOADING ? "Downloading\u2026" : "Installing\u2026");
     }
 
@@ -259,14 +279,9 @@ public class UpdateActivity extends Activity {
         }
     }
 
-    /** Back never gets past the gate; it just sends the app to the background. */
     @Override
     public void onBackPressed() { moveTaskToBack(true); }
 
-    /**
-     * Animated mark: pulsing rings, a download arrow that bobs, and a ring that sweeps while idle,
-     * fills with the download progress, then spins fast while installing. Greys only.
-     */
     static class Glyph extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rf = new RectF();
@@ -318,16 +333,14 @@ public class UpdateActivity extends Activity {
             float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, s = Math.min(w, h);
             p.setStyle(Paint.Style.STROKE);
 
-            // Soft pulse rings behind everything.
             p.setStrokeWidth(2f * d);
-            p.setColor(fg);
             for (int i = 0; i < 3; i++) {
                 float ph = (t + i / 3f) % 1f;
+                p.setColor(i % 2 == 0 ? Ui.BLUE : Ui.IRIS);
                 p.setAlpha((int) ((1f - ph) * 90));
                 cv.drawCircle(cx, cy, s * 0.30f + ph * s * 0.20f, p);
             }
 
-            // Track + progress / sweep ring.
             float r = s * 0.30f;
             rf.set(cx - r, cy - r, cx + r, cy + r);
             p.setStrokeWidth(5f * d);
@@ -340,12 +353,12 @@ public class UpdateActivity extends Activity {
             } else {
                 float speed = mode == INSTALLING ? 3f : 1f;
                 float start = (t * 360f * speed) % 360f;
-                cv.drawArc(rf, start, 90f, false, p);
+                cv.drawArc(rf, start, 95f, false, p);
             }
 
-            // Arrow with a tray, bobbing down and settling.
             float bob = (float) Math.sin(t * Math.PI * 2) * 4f * d * bobAmp;
             p.setStrokeWidth(4.5f * d);
+            p.setColor(Ui.TEXT);
             arrow.reset();
             arrow.moveTo(cx, cy - s * 0.11f + bob);
             arrow.lineTo(cx, cy + s * 0.07f + bob);

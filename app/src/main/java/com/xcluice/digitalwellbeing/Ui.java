@@ -5,24 +5,45 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** The look of the study screens: colours, text styles, cards, icons, the switch and the bottom sheet. */
+/** Gemini-style Neuro UI design system: obsidian surfaces, hairline rims, subtle aurora, and crisp vectors. */
 final class Ui {
-    static final int BG = 0xFF0B0B0C, CARD = 0xFF151517, RAISED = 0xFF1F1F23, LINE = 0xFF2A2A2E;
-    static final int TEXT = 0xFFF4F2EE, MUTED = 0xFF8C8A86;
+    static final int BG = 0xFF0A0B0F;
+    static final int CARD = 0xFF12151E;
+    static final int CARD_TOP = 0xFF171B27;
+    static final int RAISED = 0xFF1A1E2B;
+    static final int LINE = 0xFF252A3A;
+    static final int LINE_SOFT = 0xFF1D2130;
+    static final int TEXT = 0xFFF3F5FA;
+    static final int MUTED = 0xFF8A91A8;
+
+    // Restrained Gemini twilight accents (calm, luminous, never harsh neon).
+    static final int BLUE = 0xFF8AB4F8;
+    static final int IRIS = 0xFFA89CFF;
+    static final int CYAN = 0xFF7BC8D6;
+    static final int GOLD = 0xFFE2C38E;
+    static final int SAGE = 0xFF8CC4A4;
 
     final Context c;
     private final float d;
@@ -50,6 +71,12 @@ final class Ui {
         return t;
     }
 
+    TextView medium(String s, float sp, int color) {
+        TextView t = text(s, sp, color);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return t;
+    }
+
     TextView light(String s, float sp) {
         TextView t = text(s, sp, TEXT);
         t.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
@@ -60,8 +87,9 @@ final class Ui {
     /** Small spaced capitals used as section labels. */
     TextView label(String s) {
         TextView t = text(s, 11, MUTED);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setAllCaps(true);
-        t.setLetterSpacing(.14f);
+        t.setLetterSpacing(.15f);
         return t;
     }
 
@@ -90,45 +118,90 @@ final class Ui {
         return g;
     }
 
+    /** Elevated obsidian neuro card with subtle top-to-bottom sheen and crisp hairline rim. */
+    GradientDrawable cardBg(int radiusDp, int strokeColor) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{CARD_TOP, CARD});
+        g.setCornerRadius(dp(radiusDp));
+        g.setStroke(dp(1), strokeColor);
+        return g;
+    }
+
+    /** Subtle Gemini horizontal gradient fill for primary CTAs and badges. */
+    GradientDrawable geminiFill(int radiusDp) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{BLUE, IRIS, CYAN});
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
     LinearLayout card() {
         LinearLayout l = column();
         l.setPadding(dp(18), dp(18), dp(18), dp(18));
-        l.setBackground(round(CARD, 24));
+        l.setBackground(cardBg(24, LINE));
         return l;
     }
 
-    View tap(View v, final Runnable r) {
+    LinearLayout glowCard(int rimAccent) {
+        LinearLayout l = column();
+        l.setPadding(dp(18), dp(18), dp(18), dp(18));
+        int stroke = (0x55 << 24) | (rimAccent & 0x00FFFFFF);
+        l.setBackground(cardBg(24, stroke));
+        return l;
+    }
+
+    View tap(final View v, final Runnable r) {
         v.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View x) { r.run(); }
+            @Override public void onClick(View x) {
+                x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                r.run();
+            }
         });
         Fx.press(v);
         return v;
     }
 
-    /** The main button: white when primary, outlined otherwise. */
+    /** Primary button with luminous Gemini gradient, or frosted hairline secondary button. */
     TextView button(String s, boolean primary, Runnable r) {
-        TextView t = text(s, 15, primary ? BG : MUTED);
+        TextView t = text(s, 15, primary ? BG : TEXT);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(12), dp(17), dp(12), dp(17));
-        t.setBackground(primary ? round(TEXT, 30) : outline(0, LINE, 30));
+        t.setPadding(dp(14), dp(16), dp(14), dp(16));
+        t.setBackground(primary ? geminiFill(30) : outline(RAISED, LINE, 30));
         tap(t, r);
         return t;
     }
 
-    /** A rounded choice; call select to switch it between the white and dark looks. */
+    /** Pill badge with a tiny 4-point Gemini sparkle. */
+    LinearLayout pillBadge(String s, int accent) {
+        LinearLayout l = line();
+        l.setPadding(dp(11), dp(6), dp(13), dp(6));
+        int bg = (0x18 << 24) | (accent & 0x00FFFFFF);
+        int st = (0x44 << 24) | (accent & 0x00FFFFFF);
+        l.setBackground(outline(bg, st, 20));
+        l.addView(new Icon(c, SPARKLE, accent, 12), new LinearLayout.LayoutParams(dp(14), dp(14)));
+        TextView tv = medium(s, 12, accent);
+        tv.setPadding(dp(6), 0, 0, 0);
+        l.addView(tv);
+        return l;
+    }
+
+    /** A rounded choice; call select to switch it between selected and resting neuro states. */
     TextView chip(String s, Runnable r) {
         TextView t = text(s, 14, TEXT);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0, dp(13), 0, dp(13));
-        t.setBackground(round(RAISED, 16));
+        t.setPadding(dp(6), dp(13), dp(6), dp(13));
+        t.setBackground(outline(RAISED, LINE_SOFT, 18));
         tap(t, r);
         return t;
     }
 
     void select(TextView chip, boolean on) {
         chip.setTextColor(on ? BG : TEXT);
-        chip.setBackground(round(on ? TEXT : RAISED, 16));
+        chip.setBackground(on ? geminiFill(18) : outline(RAISED, LINE_SOFT, 18));
     }
 
     LinearLayout.LayoutParams margin(int topDp) {
@@ -149,47 +222,60 @@ final class Ui {
         return l;
     }
 
-    /** A sheet that slides up from the bottom, its contents rising in one by one. */
+    /** A Gemini Neuro sheet that slides up from the bottom, its contents rising in one by one. */
     Dialog sheet(String label, String heading, View... content) {
         final Dialog dg = new Dialog((Activity) c);
         dg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = column();
-        box.setPadding(dp(22), dp(14), dp(22), dp(24));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
+        box.setPadding(dp(22), dp(14), dp(22), dp(26));
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF171B28, 0xFF10131C});
         float r = dp(32);
         g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        g.setStroke(dp(1), LINE);
         box.setBackground(g);
+
         View grip = new View(c);
-        grip.setBackground(round(0xFF3A3A40, 2));
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(38), dp(4));
+        grip.setBackground(round(0xFF394058, 3));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(40), dp(4));
         gp.gravity = Gravity.CENTER_HORIZONTAL;
         box.addView(grip, gp);
-        box.addView(label(label), margin(18));
-        box.addView(light(heading, 23), margin(8));
+
+        LinearLayout tag = line();
+        tag.addView(new Icon(c, SPARKLE, BLUE, 13), new LinearLayout.LayoutParams(dp(15), dp(15)));
+        TextView lb = label(label);
+        lb.setTextColor(BLUE);
+        lb.setPadding(dp(6), 0, 0, 0);
+        tag.addView(lb);
+        box.addView(tag, margin(18));
+
+        box.addView(light(heading, 24), margin(8));
         for (int i = 0; i < content.length; i++) {
             LinearLayout.LayoutParams cp = margin(16);
             if (content[i].getLayoutParams() != null) cp.height = content[i].getLayoutParams().height;
             box.addView(content[i], cp);
-            Fx.rise(content[i], dp(26), 90 + i * 55L, 340);
+            Fx.rise(content[i], dp(24), 80 + i * 50L, 320);
         }
         ScrollView sv = new ScrollView(c);
+        sv.setVerticalScrollBarEnabled(false);
         sv.addView(box);
         dg.setContentView(sv);
         Window w = dg.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(0));
         w.setLayout(-1, -2);
         w.setGravity(Gravity.BOTTOM);
-        w.setDimAmount(.75f);
+        w.setDimAmount(.76f);
         w.getAttributes().windowAnimations = android.R.style.Animation_InputMethod;
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dg.show();
         return dg;
     }
 
-    static final int SETTINGS = 0, PLAY = 1, TODAY = 2, BARS = 3, CHECK = 4;
+    static final int SETTINGS = 0, PLAY = 1, TODAY = 2, BARS = 3, CHECK = 4,
+            SPARKLE = 5, BACK = 6, PLUS = 7;
 
-    /** Line icons drawn on a 20 unit grid. */
+    /** Crisp vector icons drawn on a 20-unit grid. */
     static class Icon extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
@@ -202,14 +288,16 @@ final class Ui {
             this.color = color;
             size = sizeDp * c.getResources().getDisplayMetrics().density;
             p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
         }
 
         @Override protected void onDraw(Canvas cv) {
             float u = size / 20f;
+            cv.save();
             cv.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
             cv.scale(u, u);
             p.setColor(color);
-            p.setStrokeWidth(1.7f);
+            p.setStrokeWidth(1.75f);
             p.setStyle(Paint.Style.STROKE);
             if (kind == SETTINGS) {
                 cv.drawLine(3, 6.5f, 17, 6.5f, p);
@@ -220,27 +308,169 @@ final class Ui {
             } else if (kind == PLAY) {
                 p.setStyle(Paint.Style.FILL);
                 path.reset();
-                path.moveTo(6, 4);
-                path.lineTo(17, 10);
-                path.lineTo(6, 16);
+                path.moveTo(6.5f, 4f);
+                path.lineTo(17f, 10f);
+                path.lineTo(6.5f, 16f);
                 path.close();
                 cv.drawPath(path, p);
             } else if (kind == TODAY) {
                 cv.drawCircle(10, 10, 7, p);
                 p.setStyle(Paint.Style.FILL);
-                cv.drawCircle(10, 10, 2.2f, p);
+                cv.drawCircle(10, 10, 2.3f, p);
             } else if (kind == BARS) {
                 cv.drawLine(4, 16, 4, 11, p);
                 cv.drawLine(10, 16, 10, 4, p);
                 cv.drawLine(16, 16, 16, 8, p);
+            } else if (kind == SPARKLE) {
+                // Signature 4-point Gemini star.
+                p.setStyle(Paint.Style.FILL);
+                path.reset();
+                path.moveTo(10f, 1.5f);
+                path.quadTo(10.5f, 9.5f, 18.5f, 10f);
+                path.quadTo(10.5f, 10.5f, 10f, 18.5f);
+                path.quadTo(9.5f, 10.5f, 1.5f, 10f);
+                path.quadTo(9.5f, 9.5f, 10f, 1.5f);
+                path.close();
+                cv.drawPath(path, p);
+            } else if (kind == BACK) {
+                cv.drawLine(13.5f, 4.5f, 7.5f, 10f, p);
+                cv.drawLine(7.5f, 10f, 13.5f, 15.5f, p);
+            } else if (kind == PLUS) {
+                cv.drawLine(10, 4.5f, 10, 15.5f, p);
+                cv.drawLine(4.5f, 10, 15.5f, 10, p);
             } else {
                 cv.drawLine(4.5f, 10.5f, 8.5f, 14, p);
                 cv.drawLine(8.5f, 14, 15.5f, 6.5f, p);
             }
+            cv.restore();
         }
     }
 
-    /** On/off switch with a sliding knob. */
+    /** Soft breathing Gemini twilight aurora at the top of a screen. Zero allocations per frame. */
+    static class AuroraBg extends View {
+        private final Paint p1 = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint p2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix m1 = new Matrix();
+        private final Matrix m2 = new Matrix();
+        private RadialGradient g1, g2;
+        private float ph;
+        private ValueAnimator anim;
+
+        AuroraBg(Context c) {
+            super(c);
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            if (w <= 0 || h <= 0) return;
+            float r = Math.max(w * 0.72f, 1f);
+            g1 = new RadialGradient(w * 0.22f, h * 0.08f, r,
+                    new int[]{0x268AB4F8, 0x0D8AB4F8, 0x008AB4F8},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            g2 = new RadialGradient(w * 0.82f, h * 0.14f, r * 0.9f,
+                    new int[]{0x22A89CFF, 0x0BA89CFF, 0x00A89CFF},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            p1.setShader(g1);
+            p2.setShader(g2);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return;
+            anim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
+            anim.setDuration(14000);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new LinearInterpolator());
+            anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    ph = (float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            anim.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (anim != null) anim.cancel();
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            if (g1 == null || g2 == null) return;
+            float dx = (float) Math.sin(ph) * getWidth() * 0.08f;
+            float dy = (float) Math.cos(ph) * getWidth() * 0.04f;
+            m1.setTranslate(dx, dy);
+            g1.setLocalMatrix(m1);
+            m2.setTranslate(-dx * 0.8f, -dy * 0.7f);
+            g2.setLocalMatrix(m2);
+            cv.drawRect(0, 0, getWidth(), Math.min(getHeight(), getWidth() * 1.1f), p1);
+            cv.drawRect(0, 0, getWidth(), Math.min(getHeight(), getWidth() * 1.1f), p2);
+        }
+    }
+
+    /** Floating Gemini Focus Orb with a slowly rotating iridescent halo ring. */
+    static class GeminiOrbButton extends FrameLayout {
+        private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix rot = new Matrix();
+        private SweepGradient sweep;
+        private float deg;
+        private ValueAnimator anim;
+        private final float d;
+
+        GeminiOrbButton(Context c) {
+            super(c);
+            setWillNotDraw(false);
+            d = c.getResources().getDisplayMetrics().density;
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(2.6f * d);
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f, cy = h / 2f;
+            sweep = new SweepGradient(cx, cy,
+                    new int[]{BLUE, IRIS, CYAN, 0xFF3A4466, BLUE},
+                    new float[]{0f, 0.30f, 0.58f, 0.82f, 1f});
+            ringPaint.setShader(sweep);
+            glowPaint.setShader(new RadialGradient(cx, cy, w * 0.5f,
+                    new int[]{0x448AB4F8, 0x16A89CFF, 0x00000000},
+                    new float[]{0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) return;
+            anim = ValueAnimator.ofFloat(0f, 360f);
+            anim.setDuration(6000);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new LinearInterpolator());
+            anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    deg = (float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            anim.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (anim != null) anim.cancel();
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float r = Math.min(cx, cy);
+            cv.drawCircle(cx, cy, r, glowPaint);
+            if (sweep != null) {
+                rot.setRotate(deg, cx, cy);
+                sweep.setLocalMatrix(rot);
+                cv.drawCircle(cx, cy, r - 6 * d, ringPaint);
+            }
+        }
+    }
+
+    /** On/off switch with smooth Gemini Blue color transition and sliding thumb. */
     static class Toggle extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
@@ -258,6 +488,7 @@ final class Ui {
 
         void flip() {
             on = !on;
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             ValueAnimator a = ValueAnimator.ofFloat(t, on ? 1f : 0f);
             a.setDuration(220);
             a.setInterpolator(new DecelerateInterpolator());
@@ -270,16 +501,23 @@ final class Ui {
             a.start();
         }
 
+        private static int lerpColor(int a, int b, float f) {
+            int r = (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * f);
+            int g = (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * f);
+            int bl = (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f);
+            return Color.rgb(r, g, bl);
+        }
+
         @Override protected void onMeasure(int w, int h) {
-            setMeasuredDimension((int) (46 * d), (int) (27 * d));
+            setMeasuredDimension((int) (48 * d), (int) (28 * d));
         }
 
         @Override protected void onDraw(Canvas cv) {
             float w = getWidth(), h = getHeight();
-            p.setColor(on ? StudyViews.SAGE : 0xFF34343A);
+            p.setColor(lerpColor(0xFF282C3C, BLUE, t));
             cv.drawRoundRect(0, 0, w, h, h / 2, h / 2, p);
             p.setColor(0xFFFFFFFF);
-            cv.drawCircle(h / 2 + (w - h) * t, h / 2, h / 2 - 3 * d, p);
+            cv.drawCircle(h / 2 + (w - h) * t, h / 2, h / 2 - 3.2f * d, p);
         }
     }
 }
