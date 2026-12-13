@@ -23,8 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Full-screen Gemini Neuro focus immersion on OLED black. The interactive 3D neural core wakes up
- * as time passes. Ending early requires a 3-second gradient hold, followed by a calm box-breathing break.
+ * Full-screen immersive focus on OLED black with floating glass cards over the interactive 3D core.
  */
 public class FocusActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -64,8 +63,8 @@ public class FocusActivity extends Activity {
         root.addView(field, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout topPill = k.line();
-        topPill.setPadding(k.dp(14), k.dp(8), k.dp(16), k.dp(8));
-        topPill.setBackground(k.outline(0xCC11141E, 0x448AB4F8, 22));
+        topPill.setPadding(k.dp(15), k.dp(9), k.dp(17), k.dp(9));
+        topPill.setBackground(k.glassBg(22, 0x448AB4F8));
         topPill.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 12),
                 new LinearLayout.LayoutParams(k.dp(14), k.dp(14)));
         head = k.label("Deep focus · apps locked");
@@ -73,20 +72,23 @@ public class FocusActivity extends Activity {
         head.setPadding(k.dp(7), 0, 0, 0);
         topPill.addView(head);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        hp.topMargin = k.dp(30);
+        hp.topMargin = k.dp(26);
         root.addView(topPill, hp);
 
+        // Translucent floating center timer card
         LinearLayout mid = k.column();
         mid.setGravity(Gravity.CENTER_HORIZONTAL);
-        clock = k.light("", 74);
+        mid.setPadding(k.dp(28), k.dp(22), k.dp(28), k.dp(22));
+        mid.setBackground(k.glassBg(30, 0x338AB4F8));
+        clock = k.light("", 72);
         mid.addView(clock, new LinearLayout.LayoutParams(-2, -2));
         hint = k.text(Study.focusTitle(this), 13, Ui.MUTED);
         hint.setGravity(Gravity.CENTER);
-        hint.setMaxWidth(k.dp(250));
-        hint.setPadding(k.dp(14), k.dp(6), k.dp(14), k.dp(6));
-        hint.setBackground(k.outline(0x9911141E, Ui.LINE_SOFT, 16));
+        hint.setMaxWidth(k.dp(240));
+        hint.setPadding(k.dp(12), k.dp(6), k.dp(12), k.dp(6));
+        hint.setBackground(k.outline(0x88151924, Ui.LINE_SOFT, 14));
         LinearLayout.LayoutParams hip = new LinearLayout.LayoutParams(-2, -2);
-        hip.topMargin = k.dp(12);
+        hip.topMargin = k.dp(10);
         mid.addView(hint, hip);
         root.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -94,7 +96,10 @@ public class FocusActivity extends Activity {
         breather.setVisibility(View.GONE);
         root.addView(breather, new FrameLayout.LayoutParams(-1, -1));
 
+        // Floating glass bottom control deck card
         bottom = k.column();
+        bottom.setPadding(k.dp(14), k.dp(14), k.dp(14), k.dp(14));
+        bottom.setBackground(k.glassBg(28, Ui.LINE));
         noisy = k.chip("Brown noise", new Runnable() {
             @Override public void run() { setNoise(true); }
         });
@@ -105,15 +110,15 @@ public class FocusActivity extends Activity {
         sounds = k.row(noisy, quiet);
         bottom.addView(sounds);
         end = new HoldButton(this);
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, k.dp(54));
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, k.dp(52));
         ep.topMargin = k.dp(10);
         bottom.addView(end, ep);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        bp.setMargins(k.dp(22), 0, k.dp(22), k.dp(26));
+        bp.setMargins(k.dp(16), 0, k.dp(16), k.dp(22));
         root.addView(bottom, bp);
         setContentView(root);
-        Fx.rise(mid, k.dp(36), 0, 700);
-        Fx.rise(bottom, k.dp(54), 220, 560);
+        Fx.rise(mid, k.dp(34), 0, 680);
+        Fx.rise(bottom, k.dp(54), 200, 520);
     }
 
     @Override
@@ -140,7 +145,6 @@ public class FocusActivity extends Activity {
         k.select(quiet, !on);
     }
 
-    /** Time is up, or the hold-to-end button finished: count it and move on to the breathing break. */
     private void finishSession() {
         ui.removeCallbacks(tick);
         if (resting) return;
@@ -157,7 +161,7 @@ public class FocusActivity extends Activity {
         field.setLit(1f);
         field.animate().alpha(0.22f).setDuration(900).start();
         clock.setText(r[0] + " min");
-        clock.setTextSize(44);
+        clock.setTextSize(42);
         head.setText("Session complete");
         hint.setText("counted · breathe for a moment");
         ((View) clock.getParent()).setTranslationY(-k.dp(210));
@@ -175,7 +179,6 @@ public class FocusActivity extends Activity {
         return m == 0 ? null : new long[]{m};
     }
 
-    /** Fills with a luminous Gemini gradient while held; ends the session when full. */
     private class HoldButton extends View {
         private static final long NEED = 3000;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -195,7 +198,7 @@ public class FocusActivity extends Activity {
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             if (w > 0) {
                 fillGrad = new LinearGradient(0, 0, w, 0,
-                        new int[]{0x888AB4F8, 0x88A89CFF, 0x887BC8D6},
+                        new int[]{0x888AB4F8, 0x88C5D8F8, 0x887BC8D6},
                         null, Shader.TileMode.CLAMP);
             }
         }
@@ -224,7 +227,7 @@ public class FocusActivity extends Activity {
             rf.set(1, 1, w - 1, h - 1);
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(0xCC11141E);
+            p.setColor(0xFF141822);
             cv.drawRoundRect(rf, h / 2, h / 2, p);
 
             if (downAt > 0) {
@@ -251,7 +254,6 @@ public class FocusActivity extends Activity {
         }
     }
 
-    /** Box breathing with Gemini twilight aura rings: in 4, hold 4, out 4, hold 4. */
     private class Breather extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int[] ringColors = {Ui.BLUE, Ui.IRIS, Ui.CYAN};

@@ -28,19 +28,19 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Design system for the study screens: obsidian surfaces, hairline rims, subtle aurora, and crisp vectors. */
+/** Immersive card-style design system: pure OLED black canvas, tactile obsidian cards, hairline rims, monochrome + balanced icy accents. */
 final class Ui {
-    static final int BG = 0xFF0A0B0F;
-    static final int CARD = 0xFF12151E;
-    static final int CARD_TOP = 0xFF171B27;
-    static final int RAISED = 0xFF1A1E2B;
-    static final int LINE = 0xFF252A3A;
-    static final int LINE_SOFT = 0xFF1D2130;
-    static final int TEXT = 0xFFF3F5FA;
-    static final int MUTED = 0xFF8A91A8;
+    static final int BG = 0xFF000000;
+    static final int CARD = 0xFF0F1218;
+    static final int CARD_TOP = 0xFF171B24;
+    static final int RAISED = 0xFF1B202B;
+    static final int LINE = 0xFF262C3A;
+    static final int LINE_SOFT = 0xFF1C202C;
+    static final int TEXT = 0xFFF4F6FB;
+    static final int MUTED = 0xFF8A92A6;
 
     static final int BLUE = 0xFF8AB4F8;
-    static final int IRIS = 0xFFA89CFF;
+    static final int IRIS = 0xFFC5D8F8; // Frosted ice-silver (monochrome friendly, no purple)
     static final int CYAN = 0xFF7BC8D6;
     static final int GOLD = 0xFFE2C38E;
     static final int SAGE = 0xFF8CC4A4;
@@ -53,7 +53,7 @@ final class Ui {
         d = c.getResources().getDisplayMetrics().density;
     }
 
-    /** Edge-to-edge transparent status bar so the top bar never looks thick or heavy. */
+    /** Edge-to-edge transparent status bar so the top bar stays sleek and compact. */
     static void window(Activity a, int bg) {
         Window w = a.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(bg));
@@ -105,7 +105,7 @@ final class Ui {
         TextView t = text(s, 11, MUTED);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setAllCaps(true);
-        t.setLetterSpacing(.15f);
+        t.setLetterSpacing(.14f);
         return t;
     }
 
@@ -144,6 +144,16 @@ final class Ui {
         return g;
     }
 
+    /** Translucent floating glass card for immersive overlays (like Focus mode). */
+    GradientDrawable glassBg(int radiusDp, int strokeColor) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xCC161A24, 0xCC0C0E14});
+        g.setCornerRadius(dp(radiusDp));
+        g.setStroke(dp(1), strokeColor);
+        return g;
+    }
+
     /** Smooth horizontal gradient fill for primary buttons and badges. */
     GradientDrawable geminiFill(int radiusDp) {
         GradientDrawable g = new GradientDrawable(
@@ -156,15 +166,17 @@ final class Ui {
     LinearLayout card() {
         LinearLayout l = column();
         l.setPadding(dp(18), dp(18), dp(18), dp(18));
-        l.setBackground(cardBg(24, LINE));
+        l.setBackground(cardBg(26, LINE));
+        l.setElevation(dp(4));
         return l;
     }
 
     LinearLayout glowCard(int rimAccent) {
         LinearLayout l = column();
         l.setPadding(dp(18), dp(18), dp(18), dp(18));
-        int stroke = (0x55 << 24) | (rimAccent & 0x00FFFFFF);
-        l.setBackground(cardBg(24, stroke));
+        int stroke = (0x4D << 24) | (rimAccent & 0x00FFFFFF);
+        l.setBackground(cardBg(26, stroke));
+        l.setElevation(dp(5));
         return l;
     }
 
@@ -185,7 +197,7 @@ final class Ui {
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(14), dp(16), dp(14), dp(16));
-        t.setBackground(primary ? geminiFill(30) : outline(RAISED, LINE, 30));
+        t.setBackground(primary ? geminiFill(28) : outline(RAISED, LINE, 28));
         tap(t, r);
         return t;
     }
@@ -234,7 +246,7 @@ final class Ui {
 
     LinearLayout row(View... views) {
         LinearLayout l = new LinearLayout(c);
-        for (int i = 0; i < views.length; i++) l.addView(views[i], weight(i > 0 ? 8 : 0));
+        for (int i = 0; i < views.length; i++) l.addView(views[i], weight(i > 0 ? 10 : 0));
         return l;
     }
 
@@ -246,14 +258,14 @@ final class Ui {
         box.setPadding(dp(22), dp(14), dp(22), dp(26));
         GradientDrawable g = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF171B28, 0xFF10131C});
-        float r = dp(32);
+                new int[]{0xFF171B24, 0xFF0D1016});
+        float r = dp(30);
         g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         g.setStroke(dp(1), LINE);
         box.setBackground(g);
 
         View grip = new View(c);
-        grip.setBackground(round(0xFF394058, 3));
+        grip.setBackground(round(0xFF394054, 3));
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(40), dp(4));
         gp.gravity = Gravity.CENTER_HORIZONTAL;
         box.addView(grip, gp);
@@ -281,7 +293,7 @@ final class Ui {
         w.setBackgroundDrawable(new ColorDrawable(0));
         w.setLayout(-1, -2);
         w.setGravity(Gravity.BOTTOM);
-        w.setDimAmount(.76f);
+        w.setDimAmount(.78f);
         w.getAttributes().windowAnimations = android.R.style.Animation_InputMethod;
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dg.show();
@@ -361,7 +373,7 @@ final class Ui {
         }
     }
 
-    /** Soft breathing twilight aurora behind the top of a screen. Zero allocations per frame. */
+    /** Soft breathing glacier-blue and frosted-silver ambient glow behind the top of a screen. */
     static class AuroraBg extends View {
         private final Paint p1 = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint p2 = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -378,11 +390,11 @@ final class Ui {
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             if (w <= 0 || h <= 0) return;
             float r = Math.max(w * 0.72f, 1f);
-            g1 = new RadialGradient(w * 0.22f, h * 0.05f, r,
-                    new int[]{0x268AB4F8, 0x0D8AB4F8, 0x008AB4F8},
+            g1 = new RadialGradient(w * 0.22f, h * 0.04f, r,
+                    new int[]{0x228AB4F8, 0x0A8AB4F8, 0x008AB4F8},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-            g2 = new RadialGradient(w * 0.82f, h * 0.10f, r * 0.9f,
-                    new int[]{0x22A89CFF, 0x0BA89CFF, 0x00A89CFF},
+            g2 = new RadialGradient(w * 0.82f, h * 0.09f, r * 0.88f,
+                    new int[]{0x1A7BC8D6, 0x087BC8D6, 0x007BC8D6},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
             p1.setShader(g1);
             p2.setShader(g2);
@@ -422,7 +434,7 @@ final class Ui {
         }
     }
 
-    /** Floating Focus Orb with a slowly rotating iridescent halo ring. */
+    /** Floating Focus Orb with a slowly rotating glacier-silver halo ring. */
     static class GeminiOrbButton extends FrameLayout {
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -444,11 +456,11 @@ final class Ui {
             if (w <= 0 || h <= 0) return;
             float cx = w / 2f, cy = h / 2f;
             sweep = new SweepGradient(cx, cy,
-                    new int[]{BLUE, IRIS, CYAN, 0xFF3A4466, BLUE},
+                    new int[]{BLUE, IRIS, CYAN, 0xFF2E3548, BLUE},
                     new float[]{0f, 0.30f, 0.58f, 0.82f, 1f});
             ringPaint.setShader(sweep);
             glowPaint.setShader(new RadialGradient(cx, cy, w * 0.5f,
-                    new int[]{0x448AB4F8, 0x16A89CFF, 0x00000000},
+                    new int[]{0x388AB4F8, 0x127BC8D6, 0x00000000},
                     new float[]{0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
         }
 

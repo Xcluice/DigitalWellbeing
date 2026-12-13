@@ -19,18 +19,17 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Interactive 3D Gemini Neuro Core.
- * - 136 outer cortex neurons + 24 inner core nodes in Fibonacci 3D projection.
+ * Interactive 3D Neural Core.
+ * - 136 outer cortex nodes + 24 inner core nodes in Fibonacci 3D projection.
  * - Drag horizontally/vertically to orbit in 3D with smooth inertia (without blocking vertical page scroll).
  * - Tap to fire a luminous synaptic ripple wave across the sphere.
- * - Synaptic comet pulses travel along neural pathways, and active hub nodes shimmer as 4-point Gemini stars.
  */
 class NeuralView extends View {
     private static final int OUTER = 136, INNER = 24, N = OUTER + INNER, SIGNALS = 16;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowBlue = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glowIris = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowSilver = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint calmPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path star = new Path();
 
@@ -51,7 +50,6 @@ class NeuralView extends View {
     private float downX, downY, lastX, lastY;
     private boolean dragging;
 
-    // Interactive synaptic ripple wave triggered on tap.
     private float rippleAge = 10f;
     private float rippleX, rippleY, rippleZ;
 
@@ -63,7 +61,6 @@ class NeuralView extends View {
         this.focus = focus;
         d = c.getResources().getDisplayMetrics().density;
 
-        // Outer Fibonacci cortex.
         for (int i = 0; i < OUTER; i++) {
             float y = 1f - 2f * (i + .5f) / OUTER;
             float r = (float) Math.sqrt(Math.max(0f, 1f - y * y));
@@ -72,7 +69,6 @@ class NeuralView extends View {
             pts[i][1] = y;
             pts[i][2] = (float) Math.sin(a) * r;
         }
-        // Inner luminous nucleus shell.
         for (int i = 0; i < INNER; i++) {
             int idx = OUTER + i;
             float y = 1f - 2f * (i + .5f) / INNER;
@@ -90,7 +86,6 @@ class NeuralView extends View {
                 if (dx * dx + dy * dy + dz * dz < .41f * .41f) es.add(new int[]{i, j});
             }
         }
-        // Sparse core-to-cortex synaptic bridges.
         for (int i = OUTER; i < N; i++) {
             int best = 0;
             float bestD = 9f;
@@ -120,17 +115,17 @@ class NeuralView extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         if (w <= 0 || h <= 0) return;
-        radius = Math.min(w * .43f, h * .43f);
+        radius = Math.min(w * .44f, h * .44f);
         float cx = w / 2f, cy = h / 2f;
         glowBlue.setShader(new RadialGradient(cx - radius * 0.22f, cy - radius * 0.14f, radius * 1.18f,
-                new int[]{0x2E8AB4F8, 0x108AB4F8, 0x008AB4F8},
+                new int[]{0x288AB4F8, 0x0E8AB4F8, 0x008AB4F8},
                 new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-        glowIris.setShader(new RadialGradient(cx + radius * 0.22f, cy + radius * 0.16f, radius * 1.12f,
-                new int[]{0x28A89CFF, 0x0EA89CFF, 0x00A89CFF},
+        glowSilver.setShader(new RadialGradient(cx + radius * 0.22f, cy + radius * 0.16f, radius * 1.12f,
+                new int[]{0x207BC8D6, 0x0B7BC8D6, 0x007BC8D6},
                 new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-        int bg = focus ? 0x000000 : (Ui.BG & 0x00FFFFFF);
+        int bg = focus ? 0x000000 : (Ui.CARD & 0x00FFFFFF);
         calmPaint.setShader(new RadialGradient(cx, cy, radius * .72f,
-                new int[]{0xEC000000 | bg, 0xC4000000 | bg, bg},
+                new int[]{0xE8000000 | bg, 0xBC000000 | bg, bg},
                 new float[]{0f, .52f, 1f}, Shader.TileMode.CLAMP));
     }
 
@@ -161,7 +156,6 @@ class NeuralView extends View {
         if (!dragging) {
             yaw += dt * (0.20f + velYaw);
             pitch += dt * velPitch;
-            // Gently relax pitch back toward resting tilt.
             pitch += (0.28f - pitch) * Math.min(1f, dt * 0.65f);
             velYaw *= Math.max(0f, 1f - dt * 2.0f);
             velPitch *= Math.max(0f, 1f - dt * 2.4f);
@@ -275,7 +269,6 @@ class NeuralView extends View {
             depth[i] = (z2 + 1f) / 2f;
         }
 
-        // Ambient Gemini twin aurora halo.
         float haloShift = (float) Math.sin(clock * 0.7f) * radius * 0.08f;
         cv.save();
         cv.translate(haloShift, -haloShift * 0.5f);
@@ -283,14 +276,13 @@ class NeuralView extends View {
         cv.restore();
         cv.save();
         cv.translate(-haloShift, haloShift * 0.5f);
-        cv.drawCircle(cx, cy, radius * 1.15f, glowIris);
+        cv.drawCircle(cx, cy, radius * 1.15f, glowSilver);
         cv.restore();
 
         float awake = OUTER * shown;
         boolean hasRipple = rippleAge < 1.6f;
         float rippleFront = rippleAge * 1.9f;
 
-        // Neural edges.
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(.85f * d);
         for (int[] e : edges) {
@@ -304,7 +296,6 @@ class NeuralView extends View {
             cv.drawLine(sx[a], sy[a], sx[b], sy[b], p);
         }
 
-        // Neurons + synaptic ripple + Gemini sparkle hubs.
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < N; i++) {
             boolean inner = i >= OUTER;
@@ -327,7 +318,6 @@ class NeuralView extends View {
                         : blend(Ui.BLUE, Ui.IRIS, gradT, a);
                 float r = (0.9f + 2.1f * dpth + boost * 2.2f) * d;
                 if (!inner && dpth > 0.72f && i % 11 == 0) {
-                    // Shimmering 4-point Gemini sparkle node.
                     float tw = 0.8f + 0.3f * (float) Math.sin(clock * 2.6f + i);
                     p.setColor(blend(0xFFFFFFFF, Ui.BLUE, 0.35f, a));
                     drawSparkle(cv, sx[i], sy[i], (r * 1.85f) * tw);
@@ -341,17 +331,14 @@ class NeuralView extends View {
             }
         }
 
-        // Calm center vignette for crisp center typography.
         cv.drawCircle(cx, cy, radius * .72f, calmPaint);
 
-        // Luminous synaptic comet pulses traveling along edges.
         for (int i = 0; i < SIGNALS; i++) {
             int[] e = edges[signalEdge[i]];
             float t = signalAt[i];
             float x0 = sx[e[0]], y0 = sy[e[0]];
             float dx = sx[e[1]] - x0, dy = sy[e[1]] - y0;
             int baseCol = signalColor[i] & 0x00FFFFFF;
-            // Trailing comet tail (3 steps).
             for (int k = 3; k >= 1; k--) {
                 float tt = Math.max(0f, t - k * 0.055f);
                 float tx = x0 + dx * tt, ty = y0 + dy * tt;

@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Today: interactive 3D sphere, bento cards, goal cards, and floating dock. */
+/** Today: immersive card-style layout on OLED black with a Hero 3D focus card, Bento metric cards, Goal cards, and floating dock. */
 public class StudyActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Ui k;
@@ -47,7 +47,7 @@ public class StudyActivity extends Activity {
     private LinearLayout goalList, warnings;
     private NeuralView orb;
     private TextView dateTv, streakTv, bigTv, ofTv, pctTv, walletTv, examLabel, examTv;
-    private StudyViews.Bar walletBar, examBar;
+    private StudyViews.Bar heroBar, walletBar, examBar;
     private long seenIds, lastCheck;
 
     @Override
@@ -68,66 +68,75 @@ public class StudyActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout col = k.column();
-        col.setPadding(k.dp(20), k.topPad(6), k.dp(20), k.dp(132));
+        col.setPadding(k.dp(16), k.topPad(6), k.dp(16), k.dp(132));
         sv.addView(col);
         root.addView(sv);
 
-        // Header: sparkle + date + Today title, streak pill, settings orb.
-        LinearLayout head = k.line();
+        // Floating Header Card
+        LinearLayout headCard = k.line();
+        headCard.setPadding(k.dp(16), k.dp(12), k.dp(12), k.dp(12));
+        headCard.setBackground(k.cardBg(24, Ui.LINE));
+        headCard.setElevation(k.dp(4));
+
         LinearLayout names = k.column();
         LinearLayout dateRow = k.line();
-        dateRow.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 12),
-                new LinearLayout.LayoutParams(k.dp(14), k.dp(14)));
+        dateRow.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 11),
+                new LinearLayout.LayoutParams(k.dp(13), k.dp(13)));
         dateTv = k.label("");
         dateTv.setTextColor(Ui.BLUE);
         dateTv.setPadding(k.dp(6), 0, 0, 0);
         dateRow.addView(dateTv);
         names.addView(dateRow);
-        names.addView(k.light("Today", 26), k.margin(3));
-        head.addView(names, k.weight(0));
+        names.addView(k.light("Today", 22), k.margin(2));
+        headCard.addView(names, k.weight(0));
 
         LinearLayout streak = k.line();
-        streak.setPadding(k.dp(12), 0, k.dp(13), 0);
-        streak.setBackground(k.outline(Ui.CARD, 0x44E2C38E, 20));
+        streak.setPadding(k.dp(11), 0, k.dp(12), 0);
+        streak.setBackground(k.outline(Ui.RAISED, 0x44E2C38E, 18));
         View dot = new View(this);
         dot.setBackground(k.round(Ui.GOLD, 4));
         streak.addView(dot, new LinearLayout.LayoutParams(k.dp(7), k.dp(7)));
         streakTv = k.medium("", 12, Ui.TEXT);
         streakTv.setPadding(k.dp(7), 0, 0, 0);
         streak.addView(streakTv);
-        head.addView(streak, new LinearLayout.LayoutParams(-2, k.dp(34)));
+        headCard.addView(streak, new LinearLayout.LayoutParams(-2, k.dp(34)));
 
         FrameLayout gear = new FrameLayout(this);
-        gear.setBackground(k.outline(Ui.CARD, Ui.LINE, 20));
-        gear.addView(new Ui.Icon(this, Ui.SETTINGS, Ui.TEXT, 18));
+        gear.setBackground(k.outline(Ui.RAISED, Ui.LINE, 18));
+        gear.addView(new Ui.Icon(this, Ui.SETTINGS, Ui.TEXT, 17));
         gear.setContentDescription("Settings");
         k.tap(gear, new Runnable() {
             @Override public void run() { menu(); }
         });
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(k.dp(36), k.dp(36));
         gp.leftMargin = k.dp(8);
-        head.addView(gear, gp);
-        col.addView(head);
+        headCard.addView(gear, gp);
+        col.addView(headCard);
 
         warnings = k.column();
         col.addView(warnings);
 
-        // Interactive 3D Sphere with today's minutes in the center.
+        // Immersive Hero Focus Card containing the interactive 3D Sphere + daily progress strip
+        LinearLayout heroCard = k.column();
+        heroCard.setBackground(k.cardBg(30, 0x3D8AB4F8));
+        heroCard.setElevation(k.dp(6));
+        heroCard.setClipToOutline(true);
+
         FrameLayout hero = new FrameLayout(this);
         orb = new NeuralView(this, false);
         hero.addView(orb, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout mid = k.column();
         mid.setGravity(Gravity.CENTER_HORIZONTAL);
-        bigTv = k.light("", 58);
+        bigTv = k.light("", 56);
         mid.addView(bigTv, new LinearLayout.LayoutParams(-2, -2));
         ofTv = k.text("", 13, Ui.MUTED);
-        ofTv.setPadding(0, k.dp(5), 0, 0);
+        ofTv.setPadding(0, k.dp(4), 0, 0);
         mid.addView(ofTv, new LinearLayout.LayoutParams(-2, -2));
 
         LinearLayout pctPill = k.line();
-        pctPill.setPadding(k.dp(10), k.dp(4), k.dp(11), k.dp(4));
-        pctPill.setBackground(k.outline(0x9912151E, 0x448AB4F8, 16));
+        pctPill.setPadding(k.dp(11), k.dp(5), k.dp(12), k.dp(5));
+        pctPill.setBackground(k.outline(0xCC0F1218, 0x448AB4F8, 16));
         pctPill.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 10),
                 new LinearLayout.LayoutParams(k.dp(12), k.dp(12)));
         pctTv = k.medium("0%", 11, Ui.BLUE);
@@ -138,11 +147,17 @@ public class StudyActivity extends Activity {
         mid.addView(pctPill, pp);
 
         hero.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, k.dp(300));
-        hp.setMargins(-k.dp(20), k.dp(2), -k.dp(20), 0);
-        col.addView(hero, hp);
+        heroCard.addView(hero, new LinearLayout.LayoutParams(-1, k.dp(268)));
 
-        // Bento stat cards: Earned time & Next exam.
+        // Subtle progress footer inside the Hero Card
+        LinearLayout heroFoot = k.column();
+        heroFoot.setPadding(k.dp(18), k.dp(4), k.dp(18), k.dp(16));
+        heroBar = new StudyViews.Bar(this, Ui.LINE_SOFT, Ui.BLUE, Ui.CYAN);
+        heroFoot.addView(heroBar, new LinearLayout.LayoutParams(-1, k.dp(5)));
+        heroCard.addView(heroFoot);
+        col.addView(heroCard, k.margin(12));
+
+        // 2-Column Bento Stat Cards: Earned time & Next exam
         LinearLayout wallet = k.glowCard(Ui.GOLD);
         LinearLayout wHead = k.line();
         wHead.addView(k.label("Earned time"), k.weight(0));
@@ -150,11 +165,11 @@ public class StudyActivity extends Activity {
         wDot.setBackground(k.round(Ui.GOLD, 3));
         wHead.addView(wDot, new LinearLayout.LayoutParams(k.dp(6), k.dp(6)));
         wallet.addView(wHead);
-        walletTv = k.light("0 min", 30);
+        walletTv = k.light("0 min", 28);
         wallet.addView(walletTv, k.margin(10));
-        walletBar = new StudyViews.Bar(this, Ui.LINE, Ui.GOLD, 0xFFF2DCB0);
+        walletBar = new StudyViews.Bar(this, Ui.LINE_SOFT, Ui.GOLD, 0xFFF2DCB0);
         wallet.addView(walletBar, thin());
-        wallet.addView(k.text("Reward apps", 11, Ui.MUTED), k.margin(8));
+        wallet.addView(k.text("Reward apps ›", 11, Ui.MUTED), k.margin(8));
         k.tap(wallet, new Runnable() {
             @Override public void run() { pickApps(); }
         });
@@ -169,11 +184,11 @@ public class StudyActivity extends Activity {
         eDot.setBackground(k.round(Ui.BLUE, 3));
         eHead.addView(eDot, new LinearLayout.LayoutParams(k.dp(6), k.dp(6)));
         exam.addView(eHead);
-        examTv = k.light("", 30);
+        examTv = k.light("", 28);
         exam.addView(examTv, k.margin(10));
-        examBar = new StudyViews.Bar(this, Ui.LINE, Ui.BLUE, Ui.IRIS);
+        examBar = new StudyViews.Bar(this, Ui.LINE_SOFT, Ui.BLUE, Ui.IRIS);
         exam.addView(examBar, thin());
-        exam.addView(k.text("Countdown", 11, Ui.MUTED), k.margin(8));
+        exam.addView(k.text("Countdown ›", 11, Ui.MUTED), k.margin(8));
         k.tap(exam, new Runnable() {
             @Override public void run() { examSheet(); }
         });
@@ -181,14 +196,15 @@ public class StudyActivity extends Activity {
         LinearLayout cards = new LinearLayout(this);
         cards.addView(wallet, k.weight(0));
         cards.addView(exam, k.weight(10));
-        col.addView(cards);
+        col.addView(cards, k.margin(12));
 
-        // Goals header + goal cards.
+        // Goals Deck Card
+        LinearLayout goalsDeck = k.card();
         LinearLayout goalHead = k.line();
         goalHead.addView(k.label("Today's goals"), k.weight(0));
         LinearLayout addBtn = k.line();
         addBtn.setPadding(k.dp(12), k.dp(7), k.dp(13), k.dp(7));
-        addBtn.setBackground(k.outline(Ui.CARD, Ui.LINE, 18));
+        addBtn.setBackground(k.outline(Ui.RAISED, Ui.LINE, 18));
         addBtn.addView(new Ui.Icon(this, Ui.PLUS, Ui.BLUE, 13),
                 new LinearLayout.LayoutParams(k.dp(14), k.dp(14)));
         TextView addTxt = k.medium("Add goal", 12, Ui.TEXT);
@@ -198,19 +214,37 @@ public class StudyActivity extends Activity {
             @Override public void run() { newGoal(); }
         });
         goalHead.addView(addBtn);
-        col.addView(goalHead, k.margin(20));
+        goalsDeck.addView(goalHead);
 
         goalList = k.column();
-        col.addView(goalList, k.margin(10));
+        goalsDeck.addView(goalList, k.margin(12));
+        col.addView(goalsDeck, k.margin(12));
+
+        // Screen Time Quick-Access Card
+        LinearLayout stCard = k.line();
+        stCard.setPadding(k.dp(18), k.dp(16), k.dp(18), k.dp(16));
+        stCard.setBackground(k.cardBg(24, Ui.LINE));
+        stCard.setElevation(k.dp(4));
+        LinearLayout stWords = k.column();
+        stWords.addView(k.medium("Screen time & app packs", 15, Ui.TEXT));
+        stWords.addView(k.text("Inspect daily usage, timers, and locked apps", 12, Ui.MUTED), k.margin(2));
+        stCard.addView(stWords, k.weight(0));
+        stCard.addView(k.text("›", 22, Ui.BLUE));
+        k.tap(stCard, new Runnable() {
+            @Override public void run() { open(MainActivity.class); }
+        });
+        col.addView(stCard, k.margin(12));
 
         View nav = nav();
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, k.dp(106), Gravity.BOTTOM);
-        np.setMargins(k.dp(18), 0, k.dp(18), k.dp(14));
+        np.setMargins(k.dp(16), 0, k.dp(16), k.dp(14));
         root.addView(nav, np);
         setContentView(root);
 
-        Fx.rise(hero, k.dp(28), 0, 760);
-        Fx.rise(cards, k.dp(34), 160, 480);
+        Fx.rise(headCard, k.dp(18), 0, 420);
+        Fx.rise(heroCard, k.dp(28), 70, 620);
+        Fx.rise(cards, k.dp(30), 150, 480);
+        Fx.rise(goalsDeck, k.dp(32), 210, 480);
         Fx.rise(nav, k.dp(70), 260, 480);
 
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -228,11 +262,12 @@ public class StudyActivity extends Activity {
         return p;
     }
 
-    /** Floating Dock: Today, animated Focus Orb, Insights. */
+    /** Floating Glass Dock: Today, animated Focus Orb, Insights. */
     private View nav() {
         FrameLayout box = new FrameLayout(this);
         LinearLayout bar = k.line();
-        bar.setBackground(k.outline(0xF212151F, 0xFF282E42, 34));
+        bar.setBackground(k.glassBg(34, 0xFF282F40));
+        bar.setElevation(k.dp(8));
         bar.addView(tab(Ui.TODAY, "Today", Ui.BLUE, true), k.weight(0));
         bar.addView(new View(this), k.weight(0));
         View insights = tab(Ui.BARS, "Insights", Ui.MUTED, false);
@@ -319,7 +354,9 @@ public class StudyActivity extends Activity {
         int streak = Study.streak(this);
         dateTv.setText(new SimpleDateFormat("EEEE, d MMM", Locale.getDefault()).format(new Date()));
         streakTv.setText(streak + (streak == 1 ? " day" : " days"));
-        orb.setLit(0.14f + 0.86f * Math.min(1f, studied / (float) target));
+        float ratio = Math.min(1f, studied / (float) target);
+        orb.setLit(0.14f + 0.86f * ratio);
+        heroBar.set(ratio);
         if (studied < 60) bigTv.setText(unit(String.valueOf(studied), "m"));
         else bigTv.setText(fmt(studied));
         ofTv.setText("of " + (target == 60 ? "1 hour" : fmt(target)));
@@ -342,7 +379,6 @@ public class StudyActivity extends Activity {
         }).start();
     }
 
-    /** A large number followed by a smaller unit. */
     private static CharSequence unit(String number, String unit) {
         SpannableString s = new SpannableString(number + unit);
         s.setSpan(new RelativeSizeSpan(0.45f), number.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -383,7 +419,7 @@ public class StudyActivity extends Activity {
     private void warn(String s, final Intent open) {
         LinearLayout row = k.line();
         row.setPadding(k.dp(16), k.dp(13), k.dp(16), k.dp(13));
-        row.setBackground(k.cardBg(18, 0x44E2C38E));
+        row.setBackground(k.cardBg(20, 0x44E2C38E));
         View dot = new View(this);
         dot.setBackground(k.round(Ui.GOLD, 4));
         row.addView(dot, new LinearLayout.LayoutParams(k.dp(7), k.dp(7)));
@@ -406,15 +442,16 @@ public class StudyActivity extends Activity {
             }
         });
         if (l.isEmpty()) {
-            LinearLayout empty = k.card();
+            LinearLayout empty = k.column();
             empty.setGravity(Gravity.CENTER_HORIZONTAL);
-            empty.setPadding(k.dp(20), k.dp(24), k.dp(20), k.dp(24));
-            empty.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 22),
-                    new LinearLayout.LayoutParams(k.dp(24), k.dp(24)));
+            empty.setPadding(k.dp(16), k.dp(20), k.dp(16), k.dp(20));
+            empty.setBackground(k.outline(Ui.RAISED, Ui.LINE_SOFT, 20));
+            empty.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 20),
+                    new LinearLayout.LayoutParams(k.dp(22), k.dp(22)));
             TextView et = k.medium("Set your focus for today", 15, Ui.TEXT);
             et.setGravity(Gravity.CENTER);
-            empty.addView(et, k.margin(10));
-            TextView es = k.text("Tap + Add goal to create a study target and earn screen time.", 13, Ui.MUTED);
+            empty.addView(et, k.margin(8));
+            TextView es = k.text("Tap + Add goal to create a study target and earn screen time.", 12, Ui.MUTED);
             es.setGravity(Gravity.CENTER);
             empty.addView(es, k.margin(4));
             k.tap(empty, new Runnable() {
@@ -428,11 +465,11 @@ public class StudyActivity extends Activity {
         for (final Study.Goal g : l) {
             final boolean done = !g.doneDay.isEmpty();
             LinearLayout row = k.line();
-            row.setPadding(k.dp(16), k.dp(15), k.dp(14), k.dp(15));
-            row.setBackground(k.cardBg(20, done ? 0x338CC4A4 : Ui.LINE));
+            row.setPadding(k.dp(14), k.dp(13), k.dp(12), k.dp(13));
+            row.setBackground(k.outline(Ui.RAISED, done ? 0x388CC4A4 : Ui.LINE_SOFT, 20));
 
             FrameLayout ring = new FrameLayout(this);
-            ring.setBackground(done ? k.round(Ui.SAGE, 13) : k.outline(Ui.RAISED, 0xFF4B536E, 13));
+            ring.setBackground(done ? k.round(Ui.SAGE, 13) : k.outline(Ui.CARD, 0xFF4B5368, 13));
             if (done) ring.addView(new Ui.Icon(this, Ui.CHECK, Ui.BG, 16));
             row.addView(ring, new LinearLayout.LayoutParams(k.dp(26), k.dp(26)));
 
@@ -441,11 +478,11 @@ public class StudyActivity extends Activity {
             words.addView(k.text(done ? "Done in " + fmt(g.spent)
                     : g.spent > 0 ? fmt(g.spent) + " focused" : "Tap to complete · play to focus", 12,
                     g.spent > 0 && !done ? Ui.BLUE : Ui.MUTED), k.margin(3));
-            row.addView(words, k.weight(14));
+            row.addView(words, k.weight(13));
 
             if (!done) {
                 FrameLayout go = new FrameLayout(this);
-                go.setBackground(k.outline(0x228AB4F8, 0x558AB4F8, 19));
+                go.setBackground(k.outline(0x208AB4F8, 0x508AB4F8, 19));
                 go.addView(new Ui.Icon(this, Ui.PLAY, Ui.BLUE, 13));
                 go.setContentDescription("Focus on " + g.title);
                 k.tap(go, new Runnable() {
@@ -462,7 +499,7 @@ public class StudyActivity extends Activity {
                     }
                 });
             }
-            goalList.addView(row, k.margin(i == 0 ? 0 : 10));
+            goalList.addView(row, k.margin(i == 0 ? 0 : 8));
             if (g.id > seenIds) Fx.rise(row, k.dp(22), 55L * i, 360);
             i++;
             newest = Math.max(newest, g.id);
@@ -514,7 +551,6 @@ public class StudyActivity extends Activity {
         in.requestFocus();
     }
 
-    /** Title and subtitle on the left, a switch on the right. */
     private LinearLayout switchRow(String title, String sub, final Ui.Toggle toggle) {
         LinearLayout row = k.line();
         row.setPadding(k.dp(16), k.dp(14), k.dp(16), k.dp(14));
@@ -670,7 +706,6 @@ public class StudyActivity extends Activity {
         dg[0] = k.sheet("Focus session", "Reward apps stay locked", number, k.row(all), scroll, ok);
     }
 
-    /** Shown after a focus session: the reward, and whether the goal is finished. */
     private void focusDone(int minutes, int gained, long goalId) {
         celebrate(gained);
         for (final Study.Goal g : Study.goals(this)) {
@@ -862,7 +897,6 @@ public class StudyActivity extends Activity {
         dg[0] = k.sheet("Reward apps", "Lock until earned", scroll, ok);
     }
 
-    /** A label with minus and plus buttons around the current value. */
     private View stepper(String name, final int[] value, final int by, final int lo, final int hi,
                          final boolean asTime) {
         LinearLayout row = k.line();

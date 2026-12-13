@@ -12,7 +12,7 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
 
-/** Insights: hero level card, weekly capsules, 12-week activity map, and bento totals. */
+/** Insights: immersive card deck on OLED black with level card, bento highlights, weekly capsules, and 12-week map. */
 public class InsightsActivity extends Activity {
     private Ui k;
 
@@ -43,41 +43,49 @@ public class InsightsActivity extends Activity {
         root.addView(new Ui.AuroraBg(this), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout col = k.column();
-        col.setPadding(k.dp(20), k.topPad(6), k.dp(20), k.dp(34));
+        col.setPadding(k.dp(16), k.topPad(6), k.dp(16), k.dp(34));
 
-        // Compact top bar with back button + Insights title.
+        // Floating top bar card
         LinearLayout topBar = k.line();
+        topBar.setPadding(k.dp(12), k.dp(10), k.dp(16), k.dp(10));
+        topBar.setBackground(k.cardBg(22, Ui.LINE));
+        topBar.setElevation(k.dp(4));
         FrameLayout back = new FrameLayout(this);
-        back.setBackground(k.outline(Ui.CARD, Ui.LINE, 20));
+        back.setBackground(k.outline(Ui.RAISED, Ui.LINE, 18));
         back.addView(new Ui.Icon(this, Ui.BACK, Ui.TEXT, 18));
         back.setContentDescription("Back");
         k.tap(back, new Runnable() {
             @Override public void run() { finish(); }
         });
         topBar.addView(back, new LinearLayout.LayoutParams(k.dp(36), k.dp(36)));
-        TextView title = k.light("Insights", 24);
+        TextView title = k.light("Insights", 22);
         title.setPadding(k.dp(14), 0, 0, 0);
         topBar.addView(title, k.weight(0));
         col.addView(topBar);
 
         int total = Study.total(this), level = StudyRules.level(total), streak = Study.streak(this);
 
-        // Hero level card.
-        LinearLayout head = k.glowCard(Ui.IRIS);
+        // Hero level card
+        LinearLayout head = k.glowCard(Ui.BLUE);
         LinearLayout lvlTop = k.line();
-        lvlTop.addView(k.pillBadge("Level " + level, Ui.IRIS));
+        lvlTop.addView(k.pillBadge("Level " + level, Ui.BLUE));
         head.addView(lvlTop);
-        head.addView(k.light(StudyRules.levelName(level), 34), k.margin(12));
-        StudyViews.Bar bar = new StudyViews.Bar(this, Ui.LINE, Ui.BLUE, Ui.IRIS);
+        head.addView(k.light(StudyRules.levelName(level), 32), k.margin(12));
+        StudyViews.Bar bar = new StudyViews.Bar(this, Ui.LINE_SOFT, Ui.BLUE, Ui.CYAN);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, k.dp(6));
         bp.topMargin = k.dp(16);
         head.addView(bar, bp);
         bar.set(StudyRules.levelProgress(total));
         head.addView(k.text(fmt(StudyRules.toNextLevel(total)) + " to level " + (level + 1), 13, Ui.MUTED),
                 k.margin(10));
-        col.addView(head, k.margin(16));
+        col.addView(head, k.margin(12));
 
-        // This week card.
+        // 2-Column Bento highlights
+        col.addView(k.row(
+                stat("Streak", streak + (streak == 1 ? " day" : " days"), Ui.SAGE),
+                stat("Best day", fmt(best), Ui.GOLD)), k.margin(12));
+
+        // This week card
         LinearLayout wk = k.card();
         LinearLayout top = k.line();
         top.addView(k.label("This week"), k.weight(0));
@@ -86,22 +94,19 @@ public class InsightsActivity extends Activity {
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, k.dp(146));
         wp.topMargin = k.dp(18);
         wk.addView(new StudyViews.Week(this, week, labels, Study.target(this)), wp);
-        col.addView(wk, k.margin(14));
+        col.addView(wk, k.margin(12));
 
-        // 12-week activity map.
+        // 12-week activity map card
         LinearLayout hm = k.card();
         LinearLayout hmTop = k.line();
         hmTop.addView(k.label("12 weeks"), k.weight(0));
         hmTop.addView(k.text("84 days", 12, Ui.MUTED));
         hm.addView(hmTop);
         hm.addView(new StudyViews.Heat(this, days, Study.target(this)), k.margin(14));
-        col.addView(hm, k.margin(14));
+        col.addView(hm, k.margin(12));
 
-        // Bento stat row.
-        col.addView(k.row(
-                stat("Best day", fmt(best), Ui.GOLD),
-                stat("Total", fmt(total), Ui.BLUE)), k.margin(14));
-        col.addView(stat("Current streak", streak + (streak == 1 ? " day" : " days"), Ui.SAGE), k.margin(12));
+        // All-time total card
+        col.addView(stat("All-time total", fmt(total), Ui.BLUE), k.margin(12));
 
         ScrollView sv = new StretchScrollView(this);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -109,7 +114,7 @@ public class InsightsActivity extends Activity {
         sv.addView(col);
         root.addView(sv);
         setContentView(root);
-        for (int i = 0; i < col.getChildCount(); i++) Fx.rise(col.getChildAt(i), k.dp(28), i * 80L, 420);
+        for (int i = 0; i < col.getChildCount(); i++) Fx.rise(col.getChildAt(i), k.dp(24), i * 75L, 420);
     }
 
     private View stat(String name, String value, int accent) {
