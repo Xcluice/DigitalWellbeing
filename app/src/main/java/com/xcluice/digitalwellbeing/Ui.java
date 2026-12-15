@@ -301,7 +301,7 @@ final class Ui {
     }
 
     static final int SETTINGS = 0, PLAY = 1, TODAY = 2, BARS = 3, CHECK = 4,
-            SPARKLE = 5, BACK = 6, PLUS = 7;
+            SPARKLE = 5, BACK = 6, PLUS = 7, PLANNER = 8, CARDS = 9, CHEVRON = 10;
 
     /** Crisp vector icons drawn on a 20-unit grid. */
     static class Icon extends View {
@@ -365,6 +365,20 @@ final class Ui {
             } else if (kind == PLUS) {
                 cv.drawLine(10, 4.5f, 10, 15.5f, p);
                 cv.drawLine(4.5f, 10, 15.5f, 10, p);
+            } else if (kind == PLANNER) {
+                cv.drawRoundRect(3.2f, 4.5f, 16.8f, 16.8f, 2.5f, 2.5f, p);
+                cv.drawLine(6.8f, 2.5f, 6.8f, 5.5f, p);
+                cv.drawLine(13.2f, 2.5f, 13.2f, 5.5f, p);
+                cv.drawLine(3.2f, 8.6f, 16.8f, 8.6f, p);
+                cv.drawLine(6.5f, 12.6f, 9.5f, 12.6f, p);
+                cv.drawLine(12.2f, 12.6f, 13.8f, 12.6f, p);
+            } else if (kind == CARDS) {
+                cv.drawRoundRect(4.8f, 3.2f, 16.6f, 13.6f, 2.2f, 2.2f, p);
+                cv.drawLine(3.2f, 7.5f, 3.2f, 15.8f, p);
+                cv.drawLine(3.2f, 15.8f, 13.5f, 15.8f, p);
+            } else if (kind == CHEVRON) {
+                cv.drawLine(5.5f, 8f, 10f, 12.8f, p);
+                cv.drawLine(10f, 12.8f, 14.5f, 8f, p);
             } else {
                 cv.drawLine(4.5f, 10.5f, 8.5f, 14, p);
                 cv.drawLine(8.5f, 14, 15.5f, 6.5f, p);

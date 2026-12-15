@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Today: immersive card-style layout on OLED black with a Hero 3D focus card, Bento metric cards, Goal cards, and floating dock. */
+/** Today: immersive card-style layout on OLED black with a Hero 3D focus card, Bento metric cards, Study Planner card, Goal cards, and floating dock. */
 public class StudyActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Ui k;
@@ -47,7 +47,8 @@ public class StudyActivity extends Activity {
     private LinearLayout goalList, warnings;
     private NeuralView orb;
     private TextView dateTv, streakTv, bigTv, ofTv, pctTv, walletTv, examLabel, examTv;
-    private StudyViews.Bar heroBar, walletBar, examBar;
+    private TextView planNameTv, planNextTv, planPctTv;
+    private StudyViews.Bar heroBar, walletBar, examBar, planBar;
     private long seenIds, lastCheck;
 
     @Override
@@ -198,6 +199,39 @@ public class StudyActivity extends Activity {
         cards.addView(exam, k.weight(10));
         col.addView(cards, k.margin(12));
 
+        // Study Planner Card
+        LinearLayout plannerCard = k.glowCard(Ui.CYAN);
+        LinearLayout pHead = k.line();
+        FrameLayout pIconBox = new FrameLayout(this);
+        pIconBox.setBackground(k.outline(0x1A7BC8D6, 0x447BC8D6, 13));
+        pIconBox.addView(new Ui.Icon(this, Ui.PLANNER, Ui.CYAN, 17));
+        pHead.addView(pIconBox, new LinearLayout.LayoutParams(k.dp(36), k.dp(36)));
+
+        LinearLayout pWords = k.column();
+        pWords.setPadding(k.dp(12), 0, k.dp(8), 0);
+        planNameTv = k.medium("Study Planner", 15, Ui.TEXT);
+        planNameTv.setSingleLine(true);
+        planNameTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        planNextTv = k.text("Multi-day sprint · flashcards & notes", 12, Ui.MUTED);
+        planNextTv.setSingleLine(true);
+        planNextTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        pWords.addView(planNameTv);
+        pWords.addView(planNextTv, k.margin(2));
+        pHead.addView(pWords, k.weight(0));
+
+        planPctTv = k.medium("0%", 12, Ui.CYAN);
+        planPctTv.setPadding(k.dp(10), k.dp(5), k.dp(10), k.dp(5));
+        planPctTv.setBackground(k.outline(0x187BC8D6, 0x447BC8D6, 14));
+        pHead.addView(planPctTv);
+        plannerCard.addView(pHead);
+
+        planBar = new StudyViews.Bar(this, Ui.LINE_SOFT, Ui.CYAN, Ui.SAGE);
+        plannerCard.addView(planBar, thin());
+        k.tap(plannerCard, new Runnable() {
+            @Override public void run() { open(PlannerActivity.class); }
+        });
+        col.addView(plannerCard, k.margin(12));
+
         // Goals Deck Card
         LinearLayout goalsDeck = k.card();
         LinearLayout goalHead = k.line();
@@ -244,7 +278,8 @@ public class StudyActivity extends Activity {
         Fx.rise(headCard, k.dp(18), 0, 420);
         Fx.rise(heroCard, k.dp(28), 70, 620);
         Fx.rise(cards, k.dp(30), 150, 480);
-        Fx.rise(goalsDeck, k.dp(32), 210, 480);
+        Fx.rise(plannerCard, k.dp(30), 185, 480);
+        Fx.rise(goalsDeck, k.dp(32), 220, 480);
         Fx.rise(nav, k.dp(70), 260, 480);
 
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -364,6 +399,7 @@ public class StudyActivity extends Activity {
         pctTv.setText(pct + "% daily goal");
         warnings();
         exam();
+        refreshPlannerCard();
         goals();
         new Thread(new Runnable() {
             @Override public void run() {
@@ -377,6 +413,22 @@ public class StudyActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    private void refreshPlannerCard() {
+        PlannerStore.Plan p = PlannerStore.activePlan(this);
+        int[] pr = PlannerStore.progress(p);
+        float ratio = pr[1] == 0 ? 0f : pr[0] / (float) pr[1];
+        planNameTv.setText(p.name);
+        PlannerStore.Block next = PlannerStore.nextPendingBlock(p);
+        if (next != null) {
+            planNextTv.setText(next.dayLabel + (next.dateLabel.isEmpty() ? "" : " · " + next.dateLabel)
+                    + (next.mathTitle.isEmpty() ? "" : " · " + next.mathTitle));
+        } else {
+            planNextTv.setText("Tap to set your multi-day study plan");
+        }
+        planPctTv.setText(Math.round(ratio * 100f) + "%");
+        planBar.set(ratio);
     }
 
     private static CharSequence unit(String number, String unit) {
@@ -774,6 +826,9 @@ public class StudyActivity extends Activity {
         final Dialog[] dg = new Dialog[1];
         int n = Study.apps(this).size();
         dg[0] = k.sheet("Settings", "Make it yours",
+                menuRow("Study planner", "Multi-day sprints, formulas & flashcards", dg, new Runnable() {
+                    @Override public void run() { open(PlannerActivity.class); }
+                }),
                 menuRow("Reward apps", n == 0 ? "None locked yet" : n + (n == 1 ? " app" : " apps") + " locked", dg,
                         new Runnable() {
                             @Override public void run() { pickApps(); }

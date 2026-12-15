@@ -34,6 +34,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".PlannerActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
             android:name=".StudyActivity"
             android:launchMode="singleTask"
             android:exported="true">

@@ -136,15 +136,25 @@ final class Study {
 
     static synchronized void startFocus(Context c, int minutes, long goalId) {
         sp(c).edit().putInt("f_min", minutes).putLong("f_goal", goalId)
+                .remove("f_title")
                 .putLong("f_start", SystemClock.elapsedRealtime())
                 .putLong("f_wall", System.currentTimeMillis()).apply();
     }
 
-    /** The goal the running session is for, or an empty string. */
+    static synchronized void startFocusWithTitle(Context c, int minutes, String title) {
+        sp(c).edit().putInt("f_min", minutes).putLong("f_goal", 0L)
+                .putString("f_title", title == null ? "" : title)
+                .putLong("f_start", SystemClock.elapsedRealtime())
+                .putLong("f_wall", System.currentTimeMillis()).apply();
+    }
+
+    /** The goal or planner task the running session is for, or an empty string. */
     static String focusTitle(Context c) {
         long id = sp(c).getLong("f_goal", 0);
-        for (Goal g : goals(c)) if (g.id == id) return g.title;
-        return "";
+        if (id != 0) {
+            for (Goal g : goals(c)) if (g.id == id) return g.title;
+        }
+        return sp(c).getString("f_title", "");
     }
 
     static boolean focusRunning(Context c) { return sp(c).getInt("f_min", 0) > 0; }
@@ -166,7 +176,7 @@ final class Study {
         if (!focusRunning(c)) return;
         int done = StudyRules.focusMinutes(focusElapsed(c), focusPlanned(c));
         long goal = sp(c).getLong("f_goal", 0);
-        sp(c).edit().remove("f_min").apply();
+        sp(c).edit().remove("f_min").remove("f_title").apply();
         if (done < 1) return;
         List<Goal> l = goals(c);
         for (Goal g : l) {
