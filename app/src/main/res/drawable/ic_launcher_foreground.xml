@@ -1,27 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Orbital neural rings -->
-    <path android:strokeColor="#66D0D8E8" android:strokeWidth="1.6" android:fillColor="#00000000"
-        android:pathData="M24,54 A30,14 0 1,0 84,54 A30,14 0 1,0 24,54 Z" />
-    <path android:strokeColor="#55A8B8D0" android:strokeWidth="1.5" android:fillColor="#00000000"
-        android:pathData="M31,34 C44,24 68,42 77,74 C64,84 40,66 31,34 Z" />
-    <path android:strokeColor="#55A8B8D0" android:strokeWidth="1.5" android:fillColor="#00000000"
-        android:pathData="M77,34 C64,24 40,42 31,74 C44,84 68,66 77,34 Z" />
-    <!-- Faceted geometric obsidian hourglass -->
-    <path android:fillColor="#FF121620" android:strokeColor="#FFD8E0EC" android:strokeWidth="2.2"
-        android:strokeLineJoin="round"
-        android:pathData="M40,26 L68,26 L72,31 L68,44 L58,54 L68,64 L72,77 L68,82 L40,82 L36,77 L40,64 L50,54 L40,44 L36,31 Z" />
-    <!-- Inner facet lines -->
-    <path android:strokeColor="#55CBD5E6" android:strokeWidth="1.1" android:fillColor="#00000000"
-        android:pathData="M40,39 L68,39 M40,69 L68,69 M47,26 L54,54 L61,26 M47,82 L54,54 L61,82" />
-    <!-- Icy-blue 4-point star core -->
-    <path android:fillColor="#FF8AB4F8"
-        android:pathData="M54,47 Q55,53 61,54 Q55,55 54,61 Q53,55 47,54 Q53,53 54,47 Z" />
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M54,51 Q54.5,53.5 57,54 Q54.5,54.5 54,57 Q53.5,54.5 51,54 Q53.5,53.5 54,51 Z" />
-    <!-- Orbital nodes -->
-    <path android:fillColor="#FFE6ECF5"
-        android:pathData="M28,49m-2.1,0a2.1,2.1 0,1 0,4.2 0a2.1,2.1 0,1 0,-4.2 0 M80,59m-2.1,0a2.1,2.1 0,1 0,4.2 0a2.1,2.1 0,1 0,-4.2 0" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle tonal outer track ring (Material 3 screen-time dial) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4DFFFFFF"
+        android:strokeWidth="4.2"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z" />
+
+    <!-- Active balance progress arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFB2DFDB"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M54,24 A30,30 0 1,1 28.02,69" />
+
+    <!-- Centered Digital Wellbeing mindful balance figure + heart -->
+    <!-- Head -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,36.5 A4.5,4.5 0 1,0 54,45.5 A4.5,4.5 0 1,0 54,36.5 Z" />
+
+    <!-- Open arms & heart silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M41.5,51.2 C43.2,48.5 46.8,48.3 49.4,50.4 L54,54.2 L58.6,50.4 C61.2,48.3 64.8,48.5 66.5,51.2 C68.1,53.7 67.5,57.1 65.1,59.3 L55.4,68.2 C54.6,68.9 53.4,68.9 52.6,68.2 L42.9,59.3 C40.5,57.1 39.9,53.7 41.5,51.2 Z" />
 </vector>
