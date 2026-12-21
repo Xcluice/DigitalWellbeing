@@ -193,6 +193,8 @@ public class PacksActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(18), dp(16), dp(18), dp(16));
         c.setBackground(M3.surfaceCard(th, accent, dp(24), dp(1)));
+        M3.lift(c, dp(24), dp(16), th.light);
+        M3.pressSpring(c);
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);

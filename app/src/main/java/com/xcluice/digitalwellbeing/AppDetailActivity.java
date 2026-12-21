@@ -182,6 +182,7 @@ public class AppDetailActivity extends Activity {
         chartCard.setOrientation(LinearLayout.VERTICAL);
         chartCard.setPadding(dp(16), dp(16), dp(16), dp(10));
         chartCard.setBackground(M3.container(th, dp(26), dp(1)));
+        M3.lift(chartCard, dp(26), dp(20), th.light);
         TextView ht = tv("Hourly usage", 14, th.sub);
         ht.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         chartCard.addView(ht);

@@ -238,12 +238,15 @@ public class MainActivity extends Activity {
         contentView = new LinearLayout(this);
         contentView.setOrientation(LinearLayout.VERTICAL);
         contentView.setPadding(dp(14), dp(4), dp(14), dp(28));
+        contentView.setClipChildren(false);
+        contentView.setClipToPadding(false);
 
         // M3 Hero Surface Card (GlassWire live speed + Day Data + Screen Time + Weekly Chart)
         LinearLayout heroCard = new LinearLayout(this);
         heroCard.setOrientation(LinearLayout.VERTICAL);
         heroCard.setPadding(dp(16), dp(16), dp(16), dp(10));
         heroCard.setBackground(M3.container(th, dp(28), dp(1)));
+        M3.lift(heroCard, dp(28), dp(22), th.light);
 
         liveNetView = new LiveNetView(this, th, acc);
         heroCard.addView(liveNetView, new LinearLayout.LayoutParams(-1, -2));

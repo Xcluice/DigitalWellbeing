@@ -4,11 +4,16 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
+import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 
 /**
@@ -91,6 +96,48 @@ final class M3 {
         g.setCornerRadius(radiusPx);
         if (strokePx > 0) g.setStroke(strokePx, withAlpha(th.div, th.light ? 0x99 : 0x77));
         return g;
+    }
+
+    /**
+     * Apple-style floating card: a deep, soft, black spot + ambient shadow that lifts
+     * the surface off the page. Shadow is pure black so the palette stays monochrome.
+     */
+    static void lift(final View v, final float radiusPx, final float elevPx, boolean light) {
+        v.setElevation(elevPx);
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline o) {
+                o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radiusPx);
+            }
+        });
+        if (Build.VERSION.SDK_INT >= 28) {
+            int shadow = light ? 0x73000000 : 0xE6000000;
+            v.setOutlineAmbientShadowColor(shadow);
+            v.setOutlineSpotShadowColor(shadow);
+        }
+    }
+
+    /** Springy press: the card dips to 0.96 and rebounds with overshoot. Never consumes touches. */
+    static void pressSpring(final View v) {
+        v.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View view, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        view.animate().cancel();
+                        view.animate().scaleX(0.96f).scaleY(0.96f)
+                                .setDuration(120).setInterpolator(STANDARD).start();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        view.animate().cancel();
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(460)
+                                .setInterpolator(new OvershootInterpolator(1.6f)).start();
+                        break;
+                    default:
+                        break;
+                }
+                return false;
+            }
+        });
     }
 
     /** M3 modal bottom sheet background (28dp top corners). */
