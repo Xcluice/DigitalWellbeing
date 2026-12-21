@@ -49,7 +49,7 @@ final class Usage {
     static synchronized Set<String> launchable(Context c) {
         long n = System.currentTimeMillis();
         if (launchCache != null && n - launchAt < 300000L) return launchCache;
-        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.ACTION_LAUNCHER);
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> l = c.getPackageManager().queryIntentActivities(i, 0);
         Set<String> s = new HashSet<>();
         for (ResolveInfo r : l) s.add(r.activityInfo.packageName);
