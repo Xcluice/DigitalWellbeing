@@ -7,6 +7,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -16,7 +17,6 @@ import android.provider.Settings;
 import android.text.InputFilter;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -36,9 +36,9 @@ import java.util.Set;
 /** Create or edit one app pack: name, shared daily limit and the apps in it. */
 public class PackEditActivity extends Activity {
     private Themes.T th;
+    private int accent;
     private float d;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final DecelerateInterpolator decel = new DecelerateInterpolator(1.8f);
 
     private Usage.Pack pack;
     private boolean isNew;
@@ -65,6 +65,7 @@ public class PackEditActivity extends Activity {
         super.onCreate(b);
         th = Themes.get(this);
         Themes.applyWindow(this);
+        accent = Usage.accent(this);
         d = getResources().getDisplayMetrics().density;
 
         Usage.Pack existing = Usage.pack(this, getIntent().getStringExtra("id"));
@@ -80,24 +81,33 @@ public class PackEditActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(4), dp(8), dp(4));
         ImageView back = new ImageView(this);
         back.setImageResource(R.drawable.ic_back);
         back.setColorFilter(th.text);
-        back.setPadding(dp(14), dp(14), dp(14), dp(14));
+        back.setPadding(dp(12), dp(12), dp(12), dp(12));
+        back.setBackground(M3.rippleCircle(0, M3.rippleColor(th, accent)));
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
         });
-        bar.addView(back, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        bar.addView(tv(isNew ? "New pack" : "Edit pack", 20, th.text), new LinearLayout.LayoutParams(0, -2, 1f));
+        Fx.press(back);
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView title = tv(isNew ? "New pack" : "Edit pack", 20, th.text);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        ttlp.leftMargin = dp(4);
+        bar.addView(title, ttlp);
         if (!isNew) {
             TextView del = tv("Delete", 14, th.sub);
-            del.setPadding(dp(20), dp(14), dp(20), dp(14));
+            del.setPadding(dp(16), dp(10), dp(16), dp(10));
+            del.setBackground(M3.rippleRounded(0, 0, 0, dp(20), M3.rippleColor(th, accent)));
             del.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { confirmDelete(); }
             });
+            Fx.press(del);
             bar.addView(del);
         }
-        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(52)));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView sv = new StretchScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -106,11 +116,11 @@ public class PackEditActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(20), dp(8), dp(20), dp(24));
+        col.setPadding(dp(18), dp(8), dp(18), dp(24));
         sv.addView(col, new LinearLayout.LayoutParams(-1, -2));
 
         // Name
-        col.addView(tv("Name", 14, th.sub));
+        col.addView(tv("Name", 13.5f, th.sub));
         nameEt = new EditText(this);
         nameEt.setText(pack.name);
         nameEt.setHint("e.g. Social media");
@@ -120,64 +130,61 @@ public class PackEditActivity extends Activity {
         nameEt.setTextSize(17);
         nameEt.setSingleLine(true);
         nameEt.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
-        GradientDrawable ng = new GradientDrawable();
-        ng.setColor(th.sheet);
-        ng.setCornerRadius(dp(14));
-        nameEt.setBackground(ng);
-        nameEt.setPadding(dp(16), dp(14), dp(16), dp(14));
+        nameEt.setBackground(M3.container(th, dp(18), dp(1)));
+        nameEt.setPadding(dp(18), dp(14), dp(18), dp(14));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.topMargin = dp(10);
         col.addView(nameEt, nlp);
 
         // Shared limit
-        TextView lt = tv("Combined daily limit", 14, th.sub);
+        TextView lt = tv("Combined daily limit", 13.5f, th.sub);
         LinearLayout.LayoutParams ltp = new LinearLayout.LayoutParams(-2, -2);
-        ltp.topMargin = dp(28);
+        ltp.topMargin = dp(24);
         col.addView(lt, ltp);
-        limitTv = tv("", 34, th.text);
+        limitTv = tv("", 34, accent);
+        limitTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         LinearLayout.LayoutParams lvp = new LinearLayout.LayoutParams(-2, -2);
-        lvp.topMargin = dp(10);
+        lvp.topMargin = dp(8);
         col.addView(limitTv, lvp);
         LinearLayout steps = new LinearLayout(this);
         steps.setOrientation(LinearLayout.HORIZONTAL);
-        steps.addView(step("− 1 hr", -60));
+        steps.addView(step("\u2212 1 hr", -60));
         steps.addView(step("+ 1 hr", 60), stepLp());
-        steps.addView(step("− 5 min", -5), stepLp());
+        steps.addView(step("\u2212 5 min", -5), stepLp());
         steps.addView(step("+ 5 min", 5), stepLp());
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.topMargin = dp(14);
+        sp.topMargin = dp(12);
         col.addView(steps, sp);
         updateLimit(false);
 
         // Apps
-        appsLabel = tv("Apps", 14, th.sub);
+        appsLabel = tv("Apps", 13.5f, th.sub);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
-        alp.topMargin = dp(30);
+        alp.topMargin = dp(26);
         col.addView(appsLabel, alp);
         appList = new LinearLayout(this);
         appList.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams apl = new LinearLayout.LayoutParams(-1, -2);
-        apl.topMargin = dp(6);
+        apl.topMargin = dp(8);
         col.addView(appList, apl);
         updateCount();
 
         // Save
         final TextView save = tv("Save pack", 16, th.bg);
+        save.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         saveBtn = save;
         Fx.press(save);
         save.setGravity(Gravity.CENTER);
-        GradientDrawable sg = new GradientDrawable();
-        sg.setColor(th.text);
-        sg.setCornerRadius(dp(26));
-        save.setBackground(sg);
+        save.setBackground(M3.rippleRounded(th.text, 0, 0, dp(26), M3.withAlpha(th.bg, 0x33)));
         save.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { save(); }
         });
         LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(-1, dp(52));
-        svp.setMargins(dp(20), dp(8), dp(20), dp(20));
+        svp.setMargins(dp(18), dp(8), dp(18), dp(18));
         root.addView(save, svp);
 
         setContentView(root);
+        M3.attachContainerTransform(this, root);
         loadApps();
     }
 
@@ -195,13 +202,10 @@ public class PackEditActivity extends Activity {
 
     private TextView step(String s, final int delta) {
         TextView t = tv(s, 13, th.text);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(14), dp(10), dp(14), dp(10));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.sheet);
-        g.setCornerRadius(dp(18));
-        g.setStroke(dp(1), th.div);
-        t.setBackground(g);
+        t.setBackground(M3.surfaceCard(th, accent, dp(20), dp(1)));
         Fx.press(t);
         t.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -216,7 +220,7 @@ public class PackEditActivity extends Activity {
         if (pop && shownLimit != limit) {
             ValueAnimator va = ValueAnimator.ofInt(shownLimit, limit);
             va.setDuration(260);
-            va.setInterpolator(decel);
+            va.setInterpolator(M3.EMPHASIZED_DECEL);
             va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override public void onAnimationUpdate(ValueAnimator a) {
                     limitTv.setText(Usage.fmtTotal((int) a.getAnimatedValue() * 60000L));
@@ -236,7 +240,7 @@ public class PackEditActivity extends Activity {
     }
 
     private void updateCount() {
-        appsLabel.setText(sel.isEmpty() ? "Apps" : "Apps · " + sel.size() + " selected");
+        appsLabel.setText(sel.isEmpty() ? "Apps" : "Apps \u00b7 " + sel.size() + " selected");
     }
 
     private void loadApps() {
@@ -272,7 +276,8 @@ public class PackEditActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(10), 0, dp(10));
+            row.setBackground(M3.rippleRounded(0, 0, 0, dp(16), M3.rippleColor(th, accent)));
+            row.setPadding(dp(10), dp(10), dp(10), dp(10));
 
             ImageView ic = new ImageView(this);
             ic.setImageDrawable((Drawable) a[2]);
@@ -287,26 +292,14 @@ public class PackEditActivity extends Activity {
             row.addView(nm, np);
 
             final FrameLayout mark = new FrameLayout(this);
-            final TextView tick = tv("✓", 14, th.bg);
+            final TextView tick = tv("\u2713", 14, th.bg);
             tick.setGravity(Gravity.CENTER);
             mark.addView(tick, new FrameLayout.LayoutParams(-1, -1));
             paint(mark, tick, sel.contains(pkg));
             row.addView(mark, new LinearLayout.LayoutParams(dp(26), dp(26)));
 
-            final GradientDrawable flash = new GradientDrawable();
-            flash.setColor(th.sheet);
-            flash.setCornerRadius(dp(12));
-            flash.setAlpha(0);
-            row.setBackground(flash);
-            row.setPadding(dp(8), dp(10), dp(8), dp(10));
             row.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    ValueAnimator fa = ValueAnimator.ofInt(0, 255, 0);
-                    fa.setDuration(420);
-                    fa.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                        @Override public void onAnimationUpdate(ValueAnimator a) { flash.setAlpha((int) a.getAnimatedValue()); }
-                    });
-                    fa.start();
                     boolean on = !sel.contains(pkg);
                     if (on) sel.add(pkg); else sel.remove(pkg);
                     paint(mark, tick, on);
@@ -321,8 +314,8 @@ public class PackEditActivity extends Activity {
             if (i < 12) {
                 row.setAlpha(0f);
                 row.setTranslationY(dp(10));
-                row.animate().alpha(1f).translationY(0f).setStartDelay(i * 25L).setDuration(260)
-                        .setInterpolator(decel).start();
+                row.animate().alpha(1f).translationY(0f).setStartDelay(i * 22L).setDuration(260)
+                        .setInterpolator(M3.EMPHASIZED_DECEL).start();
             }
             i++;
         }
@@ -332,8 +325,8 @@ public class PackEditActivity extends Activity {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         if (on) {
-            g.setColor(th.text);
-            g.setStroke(dp(2), th.text);
+            g.setColor(accent);
+            g.setStroke(dp(2), accent);
         } else {
             g.setColor(Color.TRANSPARENT);
             g.setStroke(dp(2), th.grid);

@@ -16,30 +16,11 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="StudyWellbeing"
+        android:label="Digital Wellbeing"
         android:theme="@style/AppTheme">
 
         <activity
             android:name=".MainActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".FocusActivity"
-            android:screenOrientation="portrait"
-            android:launchMode="singleTask"
-            android:exported="false" />
-
-        <activity
-            android:name=".InsightsActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".PlannerActivity"
-            android:windowSoftInputMode="adjustResize"
-            android:exported="false" />
-
-        <activity
-            android:name=".StudyActivity"
             android:launchMode="singleTask"
             android:exported="true">
             <intent-filter>
@@ -115,7 +96,7 @@
 
         <receiver
             android:name=".DWWidget"
-            android:label="StudyWellbeing"
+            android:label="Digital Wellbeing"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

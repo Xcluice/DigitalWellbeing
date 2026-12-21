@@ -5,15 +5,14 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.animation.ValueAnimator;
 import android.content.Intent;
-import android.app.PendingIntent;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -22,6 +21,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -29,34 +29,22 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.NumberPicker;
 import android.widget.SeekBar;
-import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -69,6 +57,7 @@ public class MainActivity extends Activity {
         String label;
         Drawable icon;
         boolean sys;
+        int uid = -1;
         int color = 0xFF9AA0A6;
     }
 
@@ -80,19 +69,24 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Map<String, Meta> metaCache = new HashMap<>();
     private Map<String, long[]> weekData = new HashMap<>();
+    private final Map<Long, Map<Integer, Long>> dayNetCache = new HashMap<>();
+    private final Map<Integer, TextView> rowLiveViews = new HashMap<>();
+    private final Map<Integer, TextView> rowDataViews = new HashMap<>();
+    private final Map<Integer, Long> prevUidBytes = new HashMap<>();
     private long loadedWeek = -1;
+    private long lastTodayNetLoad = 0;
     private Calendar sel = Usage.midnight(Calendar.getInstance());
 
     private float d;
     private LinearLayout contentView, permView, list;
-    private TextView totalTv, subTv, dateTv;
+    private TextView totalTv, totalDataTv, subTv, dateTv;
+    private LiveNetView liveNetView;
     private ImageView prevBtn, nextBtn;
     private ChartView chart;
     private TextView more;
     private Themes.T th;
     private LinearLayout checking;
     private ProgressBar spinner;
-    private final DecelerateInterpolator decel = new DecelerateInterpolator(1.8f);
     private ValueAnimator totalAnim;
     private long shownTotal, lastKey = -1, lastWeekKey = -1;
     private String lastTotalStr = "";
@@ -102,6 +96,17 @@ public class MainActivity extends Activity {
     private long lastCheck;
     private int taps;
     private long lastTap;
+
+    // Live 1-second GlassWire-style throughput ticker
+    private long prevTotalRx = -1, prevTotalTx = -1, prevTickMs = 0;
+    private boolean tickerOn = false;
+    private final Runnable liveTicker = new Runnable() {
+        @Override public void run() {
+            if (!tickerOn) return;
+            tickLiveNetwork();
+            ui.postDelayed(this, 1000L);
+        }
+    };
 
     private int dp(float v) { return (int) (v * d + 0.5f); }
 
@@ -134,51 +139,55 @@ public class MainActivity extends Activity {
         th = Themes.get(this);
         Themes.applyWindow(this);
         d = getResources().getDisplayMetrics().density;
+        int acc = Usage.accent(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(th.bg);
 
-        // ---- Top row: update banner + menu (no title bar)
+        // ---- Compact M3 Top Bar: update banner + Settings pill (no extra buttons)
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(52)));
+
         checking = new LinearLayout(this);
         checking.setOrientation(LinearLayout.HORIZONTAL);
         checking.setGravity(Gravity.CENTER_VERTICAL);
         spinner = new ProgressBar(this);
         spinner.setIndeterminate(true);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(Usage.accent(this)));
-        checking.addView(spinner, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(acc));
+        checking.addView(spinner, new LinearLayout.LayoutParams(dp(20), dp(20)));
         TextView ckt = tv("Checking for updates\u2026", 13, th.sub);
         LinearLayout.LayoutParams ckp = new LinearLayout.LayoutParams(-2, -2);
         ckp.leftMargin = dp(10);
         checking.addView(ckt, ckp);
         checking.setVisibility(View.GONE);
         LinearLayout.LayoutParams cklp = new LinearLayout.LayoutParams(-2, -2);
-        cklp.leftMargin = dp(18);
+        cklp.leftMargin = dp(16);
         top.addView(checking, cklp);
-        banner = tv("Update available  \u00b7  tap to get it", 13, Usage.accent(this));
-        banner.setPadding(dp(14), dp(7), dp(14), dp(7));
-        GradientDrawable bbg = new GradientDrawable();
-        bbg.setCornerRadius(dp(18));
-        bbg.setStroke(dp(1), 0xFF3F5A7A);
-        banner.setBackground(bbg);
+
+        banner = tv("Update available  \u00b7  tap to get it", 13, acc);
+        banner.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        banner.setPadding(dp(14), dp(8), dp(14), dp(8));
+        banner.setBackground(M3.tonalPill(th, acc, dp(20), dp(1)));
         banner.setVisibility(View.GONE);
+        Fx.press(banner);
         banner.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openGate(); }
         });
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
         blp.leftMargin = dp(16);
         top.addView(banner, blp);
+
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        more = tv("Settings", 14, Usage.accent(this));
+
+        more = tv("Settings", 14, acc);
+        more.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         more.setGravity(Gravity.CENTER);
-        more.setPadding(dp(16), dp(8), dp(16), dp(8));
-        GradientDrawable mg = new GradientDrawable();
-        mg.setCornerRadius(dp(18));
-        mg.setStroke(dp(1), th.div);
-        more.setBackground(mg);
+        more.setPadding(dp(18), dp(9), dp(18), dp(9));
+        more.setBackground(M3.tonalPill(th, acc, dp(22), dp(1)));
+        Fx.press(more);
         more.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showSettings(); }
         });
@@ -199,59 +208,94 @@ public class MainActivity extends Activity {
         permView = new LinearLayout(this);
         permView.setOrientation(LinearLayout.VERTICAL);
         permView.setGravity(Gravity.CENTER_HORIZONTAL);
-        permView.setPadding(dp(32), dp(120), dp(32), dp(32));
+        permView.setPadding(dp(32), dp(110), dp(32), dp(32));
         TextView pt = tv("Allow usage access", 22, th.text);
+        pt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         pt.setGravity(Gravity.CENTER);
         permView.addView(pt);
-        TextView pd = tv("To show your screen time, allow StudyWellbeing in Usage access settings.", 14, th.sub);
+        TextView pd = tv("To show your screen time, allow Digital Wellbeing in Usage access settings.", 14, th.sub);
         pd.setGravity(Gravity.CENTER);
-        pd.setLineSpacing(0, 1.2f);
+        pd.setLineSpacing(0, 1.25f);
         LinearLayout.LayoutParams pdp = new LinearLayout.LayoutParams(-2, -2);
-        pdp.topMargin = dp(16);
+        pdp.topMargin = dp(14);
         permView.addView(pd, pdp);
         TextView pb = pill("Open settings");
         pb.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openAccessSettings(); }
         });
         LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(-2, -2);
-        pbp.topMargin = dp(32);
+        pbp.topMargin = dp(28);
         permView.addView(pb, pbp);
         holder.addView(permView, new FrameLayout.LayoutParams(-1, -2));
 
         // ---- Content view
         contentView = new LinearLayout(this);
         contentView.setOrientation(LinearLayout.VERTICAL);
-        totalTv = tv("0 min", 26, th.text);
-        totalTv.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(24);
-        contentView.addView(totalTv, lp);
+        contentView.setPadding(dp(14), dp(4), dp(14), dp(28));
 
-        subTv = tv("Today", 12, th.sub);
+        // M3 Hero Surface Card (GlassWire live speed + Day Data + Screen Time + Weekly Chart)
+        LinearLayout heroCard = new LinearLayout(this);
+        heroCard.setOrientation(LinearLayout.VERTICAL);
+        heroCard.setPadding(dp(16), dp(16), dp(16), dp(10));
+        heroCard.setBackground(M3.container(th, dp(28), dp(1)));
+
+        // GlassWire-style live throughput bar in front of total data & time
+        liveNetView = new LiveNetView(this, th, acc);
+        heroCard.addView(liveNetView, new LinearLayout.LayoutParams(-1, -2));
+
+        // Day Data Used (in front of) Day Screen Time
+        LinearLayout summaryRow = new LinearLayout(this);
+        summaryRow.setOrientation(LinearLayout.HORIZONTAL);
+        summaryRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams srp = new LinearLayout.LayoutParams(-1, -2);
+        srp.topMargin = dp(18);
+
+        totalDataTv = tv("0 KB", 14, th.text);
+        totalDataTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        totalDataTv.setPadding(dp(11), dp(6), dp(11), dp(6));
+        totalDataTv.setBackground(M3.rippleRounded(
+                M3.blend(th.bg, acc, th.light ? 0.10f : 0.14f),
+                M3.withAlpha(th.div, 0x88), dp(1), dp(16), M3.rippleColor(th, acc)));
+        summaryRow.addView(totalDataTv);
+
+        totalTv = tv("0 min", 26, acc);
+        totalTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        totalTv.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
+        tlp.leftMargin = dp(12);
+        summaryRow.addView(totalTv, tlp);
+        heroCard.addView(summaryRow, srp);
+
+        subTv = tv("Today", 12.5f, th.sub);
         subTv.setGravity(Gravity.CENTER);
-        subTv.setPadding(dp(40), dp(10), dp(40), dp(10));
+        subTv.setPadding(dp(36), dp(8), dp(36), dp(8));
         subTv.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { secretTap(v); }
         });
-        contentView.addView(subTv, new LinearLayout.LayoutParams(-1, -2));
+        heroCard.addView(subTv, new LinearLayout.LayoutParams(-1, -2));
 
         chart = new ChartView(this);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.topMargin = dp(14);
-        contentView.addView(chart, cp);
+        cp.topMargin = dp(6);
+        heroCard.addView(chart, cp);
 
         FrameLayout dateRow = new FrameLayout(this);
-        LinearLayout.LayoutParams dr = new LinearLayout.LayoutParams(-1, dp(48));
-        dr.topMargin = dp(20);
-        dateTv = tv("", 15, th.text);
+        LinearLayout.LayoutParams dr = new LinearLayout.LayoutParams(-1, dp(46));
+        dr.topMargin = dp(10);
+        dateTv = tv("", 14.5f, th.text);
+        dateTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         dateRow.addView(dateTv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         prevBtn = icon(R.drawable.ic_prev, 40, 8);
+        prevBtn.setBackground(M3.rippleCircle(0, M3.rippleColor(th, acc)));
+        Fx.press(prevBtn);
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.START | Gravity.CENTER_VERTICAL);
-        pl.leftMargin = dp(40);
+        pl.leftMargin = dp(18);
         dateRow.addView(prevBtn, pl);
         nextBtn = icon(R.drawable.ic_next, 40, 8);
+        nextBtn.setBackground(M3.rippleCircle(0, M3.rippleColor(th, acc)));
+        Fx.press(nextBtn);
         FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.END | Gravity.CENTER_VERTICAL);
-        nl.rightMargin = dp(40);
+        nl.rightMargin = dp(18);
         dateRow.addView(nextBtn, nl);
         prevBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { moveWeek(-1); }
@@ -259,13 +303,16 @@ public class MainActivity extends Activity {
         nextBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { moveWeek(1); }
         });
-        contentView.addView(dateRow, dr);
+        heroCard.addView(dateRow, dr);
+
+        contentView.addView(heroCard, new LinearLayout.LayoutParams(-1, -2));
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        contentView.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(-1, -2);
+        listLp.topMargin = dp(12);
+        contentView.addView(list, listLp);
 
-        contentView.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(40)));
         holder.addView(contentView, new FrameLayout.LayoutParams(-1, -2));
 
         setContentView(root);
@@ -280,13 +327,13 @@ public class MainActivity extends Activity {
     }
 
     private TextView pill(String s) {
-        TextView t = tv(s, 14, C_LINK);
+        int acc = Usage.accent(this);
+        TextView t = tv(s, 14, acc);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(22), dp(11), dp(22), dp(11));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(22));
-        g.setStroke(dp(1), 0xFF3F5A7A);
-        t.setBackground(g);
+        t.setPadding(dp(24), dp(12), dp(24), dp(12));
+        t.setBackground(M3.tonalPill(th, acc, dp(24), dp(1)));
+        Fx.press(t);
         return t;
     }
 
@@ -294,11 +341,67 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         load();
+        startTicker();
         if (getIntent().getBooleanExtra("update", false)) {
             getIntent().removeExtra("update");
             checkUpdate(true);
         } else if (System.currentTimeMillis() - lastCheck > 30 * 60 * 1000L) {
             checkUpdate(false);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        stopTicker();
+        super.onPause();
+    }
+
+    private void startTicker() {
+        if (tickerOn) return;
+        tickerOn = true;
+        prevTotalRx = NetUsage.totalRxNow();
+        prevTotalTx = NetUsage.totalTxNow();
+        prevTickMs = SystemClock.elapsedRealtime();
+        prevUidBytes.clear();
+        for (Integer uid : rowLiveViews.keySet()) {
+            long b = NetUsage.uidBytesNow(uid);
+            if (b >= 0) prevUidBytes.put(uid, b);
+        }
+        ui.removeCallbacks(liveTicker);
+        ui.postDelayed(liveTicker, 1000L);
+    }
+
+    private void stopTicker() {
+        tickerOn = false;
+        ui.removeCallbacks(liveTicker);
+    }
+
+    private void tickLiveNetwork() {
+        long now = SystemClock.elapsedRealtime();
+        long rx = NetUsage.totalRxNow();
+        long tx = NetUsage.totalTxNow();
+        double sec = prevTickMs > 0 && now > prevTickMs ? (now - prevTickMs) / 1000.0 : 1.0;
+        long rxBps = (rx >= 0 && prevTotalRx >= 0 && rx >= prevTotalRx) ? (long) ((rx - prevTotalRx) / sec) : 0L;
+        long txBps = (tx >= 0 && prevTotalTx >= 0 && tx >= prevTotalTx) ? (long) ((tx - prevTotalTx) / sec) : 0L;
+        prevTotalRx = rx;
+        prevTotalTx = tx;
+        prevTickMs = now;
+
+        if (liveNetView != null) liveNetView.pushSample(rxBps, txBps);
+
+        int acc = Usage.accent(this);
+        for (Map.Entry<Integer, TextView> en : rowLiveViews.entrySet()) {
+            int uid = en.getKey();
+            TextView tvLive = en.getValue();
+            long cur = NetUsage.uidBytesNow(uid);
+            Long prev = prevUidBytes.get(uid);
+            long bps = 0L;
+            if (cur >= 0) {
+                if (prev != null && cur >= prev) bps = (long) ((cur - prev) / sec);
+                prevUidBytes.put(uid, cur);
+            }
+            tvLive.setText(NetUsage.fmtRate(bps));
+            tvLive.setTextColor(bps > 0 ? acc : th.sub);
         }
     }
 
@@ -313,25 +416,21 @@ public class MainActivity extends Activity {
                 : android.R.style.Theme_DeviceDefault_Dialog_Alert;
     }
 
-    /** A rounded panel that slides up from the bottom. maxHeight 0 = wrap content. */
+    /** M3 modal bottom sheet with 28dp top corners and pill drag handle. */
     private Dialog sheet(View content, int maxHeight) {
         final Dialog dg = new Dialog(this);
         dg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setGravity(Gravity.CENTER_HORIZONTAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.sheet);
-        float r = dp(24);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        wrap.setBackground(bg);
+        wrap.setBackground(M3.sheetBg(th, dp(28)));
         View handle = new View(this);
         GradientDrawable hg = new GradientDrawable();
-        hg.setColor(th.div);
+        hg.setColor(M3.withAlpha(th.sub, 0x66));
         hg.setCornerRadius(dp(2));
         handle.setBackground(hg);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(40), dp(4));
-        hp.topMargin = dp(10);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(36), dp(4));
+        hp.topMargin = dp(12);
         wrap.addView(handle, hp);
         wrap.addView(content, new LinearLayout.LayoutParams(-1, maxHeight > 0 ? maxHeight : -2));
         dg.setContentView(wrap);
@@ -348,10 +447,14 @@ public class MainActivity extends Activity {
 
     private void showSettings() {
         final Dialog[] dg = new Dialog[1];
+        int acc = Usage.accent(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(14), dp(24), dp(28));
-        box.addView(tv("Settings", 20, th.text));
+        box.setPadding(dp(16), dp(14), dp(16), dp(26));
+        TextView head = tv("Settings", 20, th.text);
+        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        head.setPadding(dp(8), 0, dp(8), 0);
+        box.addView(head);
         int np = Usage.packs(this).size();
         String[] titles = {"Themes", "Colour options", "Notifications", "App packs", "YouTube Shorts",
                 "Check for updates", "Refresh data"};
@@ -363,8 +466,11 @@ public class MainActivity extends Activity {
             final int id = i;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(0, dp(14), 0, dp(14));
-            row.addView(tv(titles[i], 16, th.text));
+            row.setPadding(dp(12), dp(13), dp(12), dp(13));
+            row.setBackground(M3.rippleRounded(0, 0, 0, dp(16), M3.rippleColor(th, acc)));
+            TextView rt = tv(titles[i], 16, th.text);
+            rt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            row.addView(rt);
             LinearLayout.LayoutParams sp2 = new LinearLayout.LayoutParams(-2, -2);
             sp2.topMargin = dp(4);
             row.addView(tv(subs[i], 13, th.sub), sp2);
@@ -377,7 +483,7 @@ public class MainActivity extends Activity {
                     else if (id == 3) openPacks();
                     else if (id == 4) showShorts();
                     else if (id == 5) checkUpdate(true);
-                    else { loadedWeek = -1; load(); }
+                    else { loadedWeek = -1; dayNetCache.clear(); load(); }
                 }
             });
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
@@ -396,7 +502,9 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(14), dp(24), dp(20));
-        box.addView(tv("Themes", 20, th.text));
+        TextView head = tv("Themes", 20, th.text);
+        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        box.addView(head);
         LinearLayout.LayoutParams subp = new LinearLayout.LayoutParams(-2, -2);
         subp.topMargin = dp(4);
         box.addView(tv("Pick a look for the whole app", 13, th.sub), subp);
@@ -420,6 +528,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams np2 = new LinearLayout.LayoutParams(-1, -2);
                 np2.topMargin = dp(8);
                 item.addView(nm, np2);
+                Fx.press(item);
                 item.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         Themes.set(MainActivity.this, idx);
@@ -470,7 +579,6 @@ public class MainActivity extends Activity {
         return sel.getTimeInMillis() == Usage.midnight(Calendar.getInstance()).getTimeInMillis();
     }
 
-    /** One screen = one week: the arrows jump a whole week, keeping the same weekday. */
     private void moveWeek(int delta) {
         Calendar n = (Calendar) sel.clone();
         n.add(Calendar.DAY_OF_YEAR, 7 * delta);
@@ -517,6 +625,42 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void ensureDayNet(final long dayStart) {
+        boolean today = dayStart == Usage.midnight(Calendar.getInstance()).getTimeInMillis();
+        Map<Integer, Long> cached = dayNetCache.get(dayStart);
+        if (cached != null && (!today || System.currentTimeMillis() - lastTodayNetLoad < 20000L)) {
+            applyDayNet(dayStart, cached);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final Map<Integer, Long> net = NetUsage.queryAllForDay(MainActivity.this, dayStart, dayStart + 86400000L);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        dayNetCache.put(dayStart, net);
+                        if (dayStart == Usage.midnight(Calendar.getInstance()).getTimeInMillis()) {
+                            lastTodayNetLoad = System.currentTimeMillis();
+                        }
+                        if (sel.getTimeInMillis() == dayStart) {
+                            applyDayNet(dayStart, net);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void applyDayNet(long dayStart, Map<Integer, Long> net) {
+        if (sel.getTimeInMillis() != dayStart) return;
+        long totalBytes = 0L;
+        for (Long b : net.values()) if (b != null) totalBytes += b;
+        totalDataTv.setText(NetUsage.fmtCompact(totalBytes));
+        for (Map.Entry<Integer, TextView> en : rowDataViews.entrySet()) {
+            Long b = net.get(en.getKey());
+            en.getValue().setText(NetUsage.fmtCompact(b == null ? 0L : b));
+        }
+    }
+
     private boolean isTodayWeek(long ws) {
         return ws == Usage.weekStart(Calendar.getInstance()).getTimeInMillis();
     }
@@ -527,6 +671,7 @@ public class MainActivity extends Activity {
         m = new Meta();
         try {
             ApplicationInfo ai = pm.getApplicationInfo(p, 0);
+            m.uid = ai.uid;
             m.label = String.valueOf(pm.getApplicationLabel(ai));
             m.icon = pm.getApplicationIcon(ai);
             m.color = dominant(pm.getApplicationIcon(ai));
@@ -588,9 +733,10 @@ public class MainActivity extends Activity {
         if (newWeek) {
             chart.grow();
             if (slideDir != 0) {
-                chart.setTranslationX(slideDir * dp(36));
+                chart.setTranslationX(slideDir * dp(32));
                 chart.setAlpha(0f);
-                chart.animate().translationX(0f).alpha(1f).setDuration(260).setInterpolator(decel).withLayer().start();
+                chart.animate().translationX(0f).alpha(1f).setDuration(280)
+                        .setInterpolator(M3.EMPHASIZED_DECEL).withLayer().start();
             }
         }
         animateTotal(totals[idx], anim);
@@ -608,16 +754,26 @@ public class MainActivity extends Activity {
                 ? View.VISIBLE : View.INVISIBLE);
 
         list.removeAllViews();
+        rowLiveViews.clear();
+        rowDataViews.clear();
+        long dayStart = sel.getTimeInMillis();
+        Map<Integer, Long> cachedNet = dayNetCache.get(dayStart);
+
         PackageManager pm = getPackageManager();
         long maxMs = items.isEmpty() ? 1 : items.get(0).ms;
         int rowNo = 0;
         for (Item it : items) {
-            View rv = row(it, ensureMeta(pm, it.pkg), maxMs);
-            list.addView(rv);
+            Meta meta = ensureMeta(pm, it.pkg);
+            long appBytes = (cachedNet != null && cachedNet.containsKey(meta.uid)) ? cachedNet.get(meta.uid) : 0L;
+            View rv = row(it, meta, maxMs, appBytes, today);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            if (rowNo > 0) rlp.topMargin = dp(8);
+            list.addView(rv, rlp);
             if (anim && rowNo < 8) animateRow(rv, rowNo);
             rowNo++;
         }
         if (anim) slideDir = 0;
+        ensureDayNet(dayStart);
     }
 
     private void animateTotal(final long to, boolean anim) {
@@ -630,8 +786,8 @@ public class MainActivity extends Activity {
         }
         final long from = shownTotal;
         totalAnim = ValueAnimator.ofFloat(0f, 1f);
-        totalAnim.setDuration(500);
-        totalAnim.setInterpolator(decel);
+        totalAnim.setDuration(460);
+        totalAnim.setInterpolator(M3.EMPHASIZED_DECEL);
         totalAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override public void onAnimationUpdate(ValueAnimator a) {
                 long v = from + (long) ((to - from) * (Float) a.getAnimatedValue());
@@ -645,44 +801,81 @@ public class MainActivity extends Activity {
 
     private void animateRow(View v, int i) {
         v.setAlpha(0f);
-        if (slideDir != 0) v.setTranslationX(slideDir * dp(28)); else v.setTranslationY(dp(18));
-        long delay = i * 40L;
+        if (slideDir != 0) v.setTranslationX(slideDir * dp(26)); else v.setTranslationY(dp(16));
+        long delay = i * 36L;
         v.animate().alpha(1f).translationX(0f).translationY(0f)
-                .setStartDelay(delay).setDuration(280).setInterpolator(decel).withLayer().start();
+                .setStartDelay(delay).setDuration(300).setInterpolator(M3.EMPHASIZED_DECEL).withLayer().start();
         Object f = v.getTag();
         if (f instanceof View) {
             View fl = (View) f;
             fl.setPivotX(0f);
             fl.setScaleX(0f);
-            fl.animate().scaleX(1f).setStartDelay(delay + 140).setDuration(420).setInterpolator(decel).start();
+            fl.animate().scaleX(1f).setStartDelay(delay + 120).setDuration(400).setInterpolator(M3.EMPHASIZED_DECEL).start();
         }
     }
 
-    private View row(final Item it, final Meta m, long maxMs) {
+    private View row(final Item it, final Meta m, long maxMs, long appBytes, boolean today) {
+        int acc = Usage.accent(this);
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(70)));
+        r.setPadding(dp(14), dp(12), dp(8), dp(12));
+        r.setBackground(M3.surfaceCard(th, acc, dp(22), dp(1)));
 
         ImageView ic = new ImageView(this);
         ic.setImageDrawable(m.icon);
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(36), dp(36));
-        ip.leftMargin = dp(22);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(38), dp(38));
         r.addView(ic, ip);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f);
-        cp.leftMargin = dp(14);
-        TextView name = tv(m.label, 16, th.text);
+        cp.leftMargin = dp(13);
+
+        TextView name = tv(m.label, 15.5f, th.text);
+        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(name);
+
+        // Metrics row: [GlassWire live KB/s]  [Data used]  ·  [App time used]
+        LinearLayout metrics = new LinearLayout(this);
+        metrics.setOrientation(LinearLayout.HORIZONTAL);
+        metrics.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
+        mp.topMargin = dp(5);
+
+        if (today && m.uid >= 0) {
+            TextView liveTv = tv("0 KB/s", 11, th.sub);
+            liveTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            liveTv.setPadding(dp(6), dp(2), dp(6), dp(2));
+            GradientDrawable lbg = new GradientDrawable();
+            lbg.setColor(M3.blend(th.bg, acc, th.light ? 0.08f : 0.12f));
+            lbg.setCornerRadius(dp(8));
+            liveTv.setBackground(lbg);
+            metrics.addView(liveTv);
+            rowLiveViews.put(m.uid, liveTv);
+            if (!prevUidBytes.containsKey(m.uid)) {
+                long bNow = NetUsage.uidBytesNow(m.uid);
+                if (bNow >= 0) prevUidBytes.put(m.uid, bNow);
+            }
+        }
+
+        TextView dataTv = tv(NetUsage.fmtCompact(appBytes), 12, th.text);
+        dataTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams dtp = new LinearLayout.LayoutParams(-2, -2);
+        if (today && m.uid >= 0) dtp.leftMargin = dp(6);
+        metrics.addView(dataTv, dtp);
+        if (m.uid >= 0) rowDataViews.put(m.uid, dataTv);
+
         int lim = Usage.limit(this, it.pkg);
-        TextView time = tv(Usage.fmtRow(it.ms) + (lim > 0 && !m.sys ? "  \u00b7  " + Usage.fmtTotal(lim * 60000L) + " limit" : ""), 13, th.sub);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-        tp.topMargin = dp(5);
-        col.addView(time, tp);
+        TextView time = tv(" \u00b7 " + Usage.fmtRow(it.ms)
+                + (lim > 0 && !m.sys ? " \u00b7 " + Usage.fmtTotal(lim * 60000L) : ""), 12, th.sub);
+        time.setSingleLine(true);
+        time.setEllipsize(TextUtils.TruncateAt.END);
+        metrics.addView(time, new LinearLayout.LayoutParams(0, -2, 1f));
+        col.addView(metrics, mp);
+
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         float frac = lim > 0 && !m.sys
@@ -703,17 +896,21 @@ public class MainActivity extends Activity {
         r.setTag(fill);
 
         View div = new View(this);
-        div.setBackgroundColor(th.div);
-        r.addView(div, new LinearLayout.LayoutParams(dp(1), dp(38)));
+        div.setBackgroundColor(M3.withAlpha(th.div, 0x88));
+        r.addView(div, new LinearLayout.LayoutParams(dp(1), dp(34)));
 
         ImageView act = new ImageView(this);
         act.setImageResource(m.sys ? R.drawable.ic_info : R.drawable.ic_hourglass);
-        act.setColorFilter(Usage.accent(this));
-        act.setPadding(dp(20), dp(20), dp(20), dp(20));
-        r.addView(act, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        act.setColorFilter(acc);
+        act.setPadding(dp(13), dp(13), dp(13), dp(13));
+        act.setBackground(M3.rippleCircle(0, M3.rippleColor(th, acc)));
+        Fx.press(act);
+        LinearLayout.LayoutParams actp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        actp.leftMargin = dp(4);
+        r.addView(act, actp);
 
         r.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openDetail(it.pkg); }
+            @Override public void onClick(View v) { openDetail(it.pkg, v); }
         });
         act.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -724,10 +921,12 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    private void openDetail(String pkg) {
-        startActivity(new Intent(this, AppDetailActivity.class)
-                .putExtra("pkg", pkg).putExtra("day", sel.getTimeInMillis()));
-        overridePendingTransition(R.anim.slide_in_right, R.anim.fade_out);
+    private void openDetail(String pkg, View origin) {
+        Intent i = new Intent(this, AppDetailActivity.class)
+                .putExtra("pkg", pkg).putExtra("day", sel.getTimeInMillis());
+        M3.putOrigin(i, origin);
+        startActivity(i);
+        overridePendingTransition(0, 0);
     }
 
     private void appInfo(String pkg) {
@@ -739,11 +938,16 @@ public class MainActivity extends Activity {
     private void applyAccent() {
         int a = Usage.accent(this);
         more.setTextColor(a);
+        more.setBackground(M3.tonalPill(th, a, dp(22), dp(1)));
         prevBtn.setColorFilter(a);
+        prevBtn.setBackground(M3.rippleCircle(0, M3.rippleColor(th, a)));
         nextBtn.setColorFilter(a);
+        nextBtn.setBackground(M3.rippleCircle(0, M3.rippleColor(th, a)));
         totalTv.setTextColor(a);
         banner.setTextColor(a);
+        banner.setBackground(M3.tonalPill(th, a, dp(20), dp(1)));
         spinner.setIndeterminateTintList(ColorStateList.valueOf(a));
+        if (liveNetView != null) liveNetView.setAccent(a);
     }
 
     private void showNotifSettings() {
@@ -785,7 +989,7 @@ public class MainActivity extends Activity {
                     GradientDrawable g = new GradientDrawable();
                     g.setShape(GradientDrawable.OVAL);
                     g.setColor(cols[i]);
-                    if (cols[i] == acc[0]) g.setStroke(dp(3), 0xFF202124 == 0 ? 0 : 0xFFFFFFFF);
+                    if (cols[i] == acc[0]) g.setStroke(dp(3), 0xFFFFFFFF);
                     else g.setStroke(dp(1), 0x55FFFFFF);
                     sw.get(i).setBackground(g);
                 }
@@ -806,6 +1010,7 @@ public class MainActivity extends Activity {
                 View v = new View(this);
                 LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(dp(38), dp(38));
                 vp.rightMargin = dp(10);
+                Fx.press(v);
                 v.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View x) { acc[0] = cols[ci]; restyle[0].run(); }
                 });
@@ -917,7 +1122,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // ---- Update check (looks at the GitHub releases of this app)
+    // ---- Update check
     private void checkUpdate(final boolean manual) {
         lastCheck = System.currentTimeMillis();
         final long t0 = lastCheck;
@@ -951,7 +1156,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Keeps the spinner visible for a moment so a fast check doesn't just blink. */
     private void after(long t0, boolean manual, final Runnable r) {
         long wait = manual ? Math.max(0, 900 - (System.currentTimeMillis() - t0)) : 0;
         ui.postDelayed(new Runnable() {
@@ -962,7 +1166,6 @@ public class MainActivity extends Activity {
         }, wait);
     }
 
-    /** A newer build exists: send the user to the force-update screen and close this one. */
     private void openGate() {
         startActivity(Updater.gateIntent(this));
         overridePendingTransition(R.anim.fade_in, R.anim.fade_out);
@@ -977,13 +1180,10 @@ public class MainActivity extends Activity {
 
     // ---- YouTube Shorts counter
     private TextView stepBtn(String s) {
+        int acc = Usage.accent(this);
         TextView t = tv(s, 18, th.text);
         t.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.bg);
-        g.setCornerRadius(dp(20));
-        g.setStroke(dp(1), th.div);
-        t.setBackground(g);
+        t.setBackground(M3.rippleRounded(th.bg, th.div, dp(1), dp(20), M3.rippleColor(th, acc)));
         Fx.press(t);
         return t;
     }
@@ -996,7 +1196,9 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(14), dp(24), dp(28));
-        box.addView(tv("YouTube Shorts", 20, th.text));
+        TextView head = tv("YouTube Shorts", 20, th.text);
+        head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        box.addView(head);
         TextView sub = tv("Counts the Shorts you swipe through. At the limit, Shorts close and only regular videos "
                 + "play until midnight.", 13, th.sub);
         sub.setLineSpacing(0, 1.15f);
@@ -1004,7 +1206,8 @@ public class MainActivity extends Activity {
         subp.topMargin = dp(6);
         box.addView(sub, subp);
 
-        final TextView big = tv("0", 46, th.text);
+        final TextView big = tv("0", 46, Usage.accent(this));
+        big.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
         bp.topMargin = dp(22);
         box.addView(big, bp);
@@ -1015,7 +1218,7 @@ public class MainActivity extends Activity {
         of.setText("Shorts today, of " + lim[0]);
         ValueAnimator va = ValueAnimator.ofInt(0, count);
         va.setDuration(count == 0 ? 1 : 800);
-        va.setInterpolator(decel);
+        va.setInterpolator(M3.EMPHASIZED_DECEL);
         va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override public void onAnimationUpdate(ValueAnimator a) {
                 big.setText(String.valueOf((int) a.getAnimatedValue()));
@@ -1023,7 +1226,6 @@ public class MainActivity extends Activity {
         });
         va.start();
 
-        // On / off
         LinearLayout r1 = new LinearLayout(this);
         r1.setOrientation(LinearLayout.HORIZONTAL);
         r1.setGravity(Gravity.CENTER_VERTICAL);
@@ -1037,12 +1239,11 @@ public class MainActivity extends Activity {
         r1p.topMargin = dp(26);
         box.addView(r1, r1p);
 
-        // Limit stepper
         LinearLayout r2 = new LinearLayout(this);
         r2.setOrientation(LinearLayout.HORIZONTAL);
         r2.setGravity(Gravity.CENTER_VERTICAL);
         r2.addView(tv("Daily limit", 16, th.text), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView minus = stepBtn("−");
+        TextView minus = stepBtn("\u2212");
         final TextView val = tv(String.valueOf(lim[0]), 17, th.text);
         val.setGravity(Gravity.CENTER);
         TextView plus = stepBtn("+");
@@ -1076,7 +1277,8 @@ public class MainActivity extends Activity {
         plus.setOnClickListener(stepper);
 
         TextView reset = tv("Reset today's count", 14, th.sub);
-        reset.setPadding(0, dp(14), dp(20), dp(14));
+        reset.setPadding(dp(8), dp(12), dp(16), dp(12));
+        reset.setBackground(M3.rippleRounded(0, 0, 0, dp(16), M3.rippleColor(th, Usage.accent(this))));
         reset.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Usage.shortsReset(MainActivity.this);
@@ -1110,14 +1312,12 @@ public class MainActivity extends Activity {
     }
 
     private TextView timerChip(String label, final int minutes, final int[] cur, final Runnable changed) {
+        int acc = Usage.accent(this);
         TextView t = tv(label, 13, th.text);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(14), dp(10), dp(14), dp(10));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.bg);
-        g.setCornerRadius(dp(18));
-        g.setStroke(dp(1), th.div);
-        t.setBackground(g);
+        t.setPadding(dp(12), dp(10), dp(12), dp(10));
+        t.setBackground(M3.rippleRounded(th.bg, th.div, dp(1), dp(20), M3.rippleColor(th, acc)));
         Fx.press(t);
         t.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1133,12 +1333,12 @@ public class MainActivity extends Activity {
         final int[] cur = {existing > 0 ? existing : 30};
         final long[] used = {0};
         final Dialog[] dg = new Dialog[1];
+        final int acc = Usage.accent(this);
 
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(16), dp(24), dp(24));
 
-        // Header: icon + name
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -1148,6 +1348,7 @@ public class MainActivity extends Activity {
             head.addView(ic, new LinearLayout.LayoutParams(dp(36), dp(36)));
         }
         TextView ttl = tv(m.label + " timer", 20, th.text);
+        ttl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         ttl.setSingleLine(true);
         ttl.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams ttp = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -1161,13 +1362,12 @@ public class MainActivity extends Activity {
         hintp.topMargin = dp(10);
         box.addView(hint, hintp);
 
-        // Big value
-        final TextView big = tv("", 44, th.text);
+        final TextView big = tv("", 44, acc);
+        big.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         LinearLayout.LayoutParams bigp = new LinearLayout.LayoutParams(-2, -2);
-        bigp.topMargin = dp(22);
+        bigp.topMargin = dp(20);
         box.addView(big, bigp);
 
-        // Fill bar: how much of the chosen limit is already used today
         final FrameLayout track = new FrameLayout(this);
         GradientDrawable tg = new GradientDrawable();
         tg.setColor(th.div);
@@ -1175,7 +1375,7 @@ public class MainActivity extends Activity {
         track.setBackground(tg);
         final View fill = new View(this);
         GradientDrawable fg = new GradientDrawable();
-        fg.setColor(th.text);
+        fg.setColor(acc);
         fg.setCornerRadius(dp(5));
         fill.setBackground(fg);
         fill.setPivotX(0f);
@@ -1199,8 +1399,8 @@ public class MainActivity extends Activity {
                 long lim = cur[0] * 60000L;
                 float f = Math.min(1f, used[0] / (float) lim);
                 ValueAnimator va = ValueAnimator.ofFloat(shown[0], f);
-                va.setDuration(520);
-                va.setInterpolator(decel);
+                va.setDuration(480);
+                va.setInterpolator(M3.EMPHASIZED_DECEL);
                 va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                     @Override public void onAnimationUpdate(ValueAnimator an) {
                         shown[0] = (float) an.getAnimatedValue();
@@ -1215,7 +1415,6 @@ public class MainActivity extends Activity {
         };
         refresh.run();
 
-        // Presets
         LinearLayout chips = new LinearLayout(this);
         chips.setOrientation(LinearLayout.HORIZONTAL);
         int[] pm = {15, 30, 60, 120, 180};
@@ -1229,7 +1428,6 @@ public class MainActivity extends Activity {
         chp.topMargin = dp(20);
         box.addView(chips, chp);
 
-        // Fine steppers
         LinearLayout steps = new LinearLayout(this);
         steps.setOrientation(LinearLayout.HORIZONTAL);
         final int[] dl = {-60, -5, 5, 60};
@@ -1237,13 +1435,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < dl.length; i++) {
             final int delta = dl[i];
             TextView st = tv(sl[i], 13, th.text);
+            st.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             st.setGravity(Gravity.CENTER);
             st.setPadding(dp(8), dp(10), dp(8), dp(10));
-            GradientDrawable sg = new GradientDrawable();
-            sg.setColor(th.sheet);
-            sg.setCornerRadius(dp(18));
-            sg.setStroke(dp(1), th.div);
-            st.setBackground(sg);
+            st.setBackground(M3.rippleRounded(th.sheet, th.div, dp(1), dp(20), M3.rippleColor(th, acc)));
             Fx.press(st);
             st.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
@@ -1271,13 +1466,10 @@ public class MainActivity extends Activity {
             box.addView(warn, wp);
         }
 
-        // Save
         final TextView save = tv(existing > 0 ? "Update timer" : "Set timer", 16, th.bg);
+        save.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         save.setGravity(Gravity.CENTER);
-        GradientDrawable sv = new GradientDrawable();
-        sv.setColor(th.text);
-        sv.setCornerRadius(dp(26));
-        save.setBackground(sv);
+        save.setBackground(M3.rippleRounded(th.text, 0, 0, dp(26), M3.withAlpha(th.bg, 0x33)));
         Fx.press(save);
         save.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -1304,7 +1496,8 @@ public class MainActivity extends Activity {
         if (existing > 0) {
             TextView rm = tv("Remove timer", 14, th.sub);
             rm.setGravity(Gravity.CENTER);
-            rm.setPadding(0, dp(16), 0, dp(4));
+            rm.setPadding(0, dp(14), 0, dp(10));
+            rm.setBackground(M3.rippleRounded(0, 0, 0, dp(18), M3.rippleColor(th, acc)));
             rm.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     Usage.setLimit(MainActivity.this, pkg, 0);
@@ -1321,16 +1514,14 @@ public class MainActivity extends Activity {
         dg[0] = sheet(sc, 0);
         dg[0].show();
 
-        // Entrance: rows rise in one after another.
         for (int i = 0; i < box.getChildCount(); i++) {
             View c = box.getChildAt(i);
             c.setAlpha(0f);
-            c.setTranslationY(dp(16));
-            c.animate().alpha(1f).translationY(0f).setStartDelay(60L + i * 45L).setDuration(340)
-                    .setInterpolator(decel).start();
+            c.setTranslationY(dp(14));
+            c.animate().alpha(1f).translationY(0f).setStartDelay(50L + i * 40L).setDuration(320)
+                    .setInterpolator(M3.EMPHASIZED_DECEL).start();
         }
 
-        // Today's real usage, so the bar fills to where you actually are.
         new Thread(new Runnable() {
             @Override public void run() {
                 long u = 0;
@@ -1362,7 +1553,6 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // ---- Colour accent from an app icon
     static int dominant(Drawable d) {
         try {
             int s = 24;

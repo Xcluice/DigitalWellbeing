@@ -14,7 +14,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -57,11 +56,6 @@ public class TimerService extends AccessibilityService {
         h.postDelayed(watchdog, 1500);
     }
 
-    /**
-     * Safety net: window events can be dropped or arrive before the service is ready (right after the timer
-     * is set, after an update, when the service reconnects). Every few seconds, look at what is actually in
-     * front and enforce the limits for it.
-     */
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
             try {
@@ -104,20 +98,17 @@ public class TimerService extends AccessibilityService {
         String p = cs.toString();
         int t = e.getEventType();
 
-        // Scroll / content events are only interesting inside YouTube (Shorts counter).
         if (p.equals(YT)) shorts(e, t);
         if (t != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
 
         if (!p.equals(YT)) inShorts = false;
-        // The user moved on (another app, home): the lock screen has done its job. A short grace period
-        // lets the "go home" we trigger ourselves settle first.
         if (lockView != null && !p.equals(getPackageName()) && !(inShortsLock && p.equals(YT))
                 && SystemClock.uptimeMillis() - lockAt > 1200) {
             removeLock();
         }
         if (p.equals(current)) return;
         if (p.equals(getPackageName())) { current = p; gen++; return; }
-        if (getPackageManager().getLaunchIntentForPackage(p) == null) return; // keyboards, system UI...
+        if (getPackageManager().getLaunchIntentForPackage(p) == null) return;
         current = p;
         gen++;
         widget(false);
@@ -131,7 +122,6 @@ public class TimerService extends AccessibilityService {
         long now = SystemClock.uptimeMillis();
         int limit = Usage.shortsLimit(this);
 
-        // A swipe inside the Shorts pager moves to the next Short.
         if (t == AccessibilityEvent.TYPE_VIEW_SCROLLED && inShorts && now - lastSwipe > 700 && reelScroll(e)) {
             lastSwipe = now;
             if (Usage.shortsCount(this) >= limit) kick();
@@ -143,7 +133,6 @@ public class TimerService extends AccessibilityService {
         lastScan = now;
         boolean open = shortsOpen();
         if (open && !inShorts) {
-            // Just entered Shorts: the first Short counts too.
             inShorts = true;
             if (Usage.shortsCount(this) >= limit) { kick(); return; }
             lastSwipe = now;
@@ -182,10 +171,6 @@ public class TimerService extends AccessibilityService {
         return true;
     }
 
-    /**
-     * Shorts limit reached. The lock screen is drawn first, as a window straight over YouTube, so there is no
-     * gap; only then is Shorts closed behind it. Long videos keep working.
-     */
     private void kick() {
         long now = SystemClock.uptimeMillis();
         if (now - lastKick < 1500) return;
@@ -193,7 +178,6 @@ public class TimerService extends AccessibilityService {
         inShorts = false;
         showShortsLock();
         performGlobalAction(GLOBAL_ACTION_BACK);
-        // If Shorts is somehow still on screen behind the overlay, close it again.
         h.postDelayed(new Runnable() {
             @Override public void run() {
                 if (lockView != null && shortsOpen()) performGlobalAction(GLOBAL_ACTION_BACK);
@@ -213,7 +197,6 @@ public class TimerService extends AccessibilityService {
         }
     }
 
-    /** Adds a full-screen window over whatever is on screen. Returns false if Android refuses it. */
     private boolean showLock(View v) {
         removeLock();
         try {
@@ -273,16 +256,7 @@ public class TimerService extends AccessibilityService {
                     for (Usage.Pack k : Usage.packs(c)) {
                         if (k.limit > 0 && k.pkgs.contains(p) && !Usage.packIgnored(c, k.id)) hit.add(k);
                     }
-                    boolean reward = Study.isReward(c, p);
-                    if (!appOn && hit.isEmpty() && !reward) return;
-
-                    long earnLeft = Long.MAX_VALUE;
-                    if (reward) {
-                        Study.settleFocus(c);
-                        if (Study.focusRunning(c)) { post(p, g, Study.LOCK); return; }
-                        earnLeft = Study.leftMs(c);
-                        if (earnLeft <= 0) { post(p, g, Study.LOCK); return; }
-                    }
+                    if (!appOn && hit.isEmpty()) return;
 
                     Map<String, long[]> m = Usage.range(c,
                             Usage.midnight(Calendar.getInstance()).getTimeInMillis(), 1);
@@ -302,7 +276,7 @@ public class TimerService extends AccessibilityService {
                     if (appLeft <= 0) { post(p, g, null); return; }
                     if (packLeft <= 0) { post(p, g, packId); return; }
 
-                    long next = Math.min(Math.min(Math.min(appLeft, packLeft), earnLeft), 30000) + 200;
+                    long next = Math.min(Math.min(appLeft, packLeft), 30000) + 200;
                     h.postDelayed(new Runnable() {
                         @Override public void run() { if (g == gen) check(p, g); }
                     }, next);
@@ -335,7 +309,6 @@ public class TimerService extends AccessibilityService {
                     }
                 });
         if (showLock(v)) {
-            // The overlay already covers the app; send the app away behind it.
             performGlobalAction(GLOBAL_ACTION_HOME);
         } else {
             performGlobalAction(GLOBAL_ACTION_HOME);

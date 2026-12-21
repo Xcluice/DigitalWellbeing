@@ -4,13 +4,13 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -25,9 +25,9 @@ import java.util.Map;
 /** Lists app packs: groups of apps that share one daily time limit. */
 public class PacksActivity extends Activity {
     private Themes.T th;
+    private int accent;
     private float d;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final DecelerateInterpolator decel = new DecelerateInterpolator(1.8f);
     private LinearLayout box;
     private int gen;
 
@@ -47,6 +47,7 @@ public class PacksActivity extends Activity {
         super.onCreate(b);
         th = Themes.get(this);
         Themes.applyWindow(this);
+        accent = Usage.accent(this);
         d = getResources().getDisplayMetrics().density;
 
         LinearLayout root = new LinearLayout(this);
@@ -56,31 +57,33 @@ public class PacksActivity extends Activity {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(4), dp(16), dp(4));
         ImageView back = new ImageView(this);
         back.setImageResource(R.drawable.ic_back);
         back.setColorFilter(th.text);
-        back.setPadding(dp(14), dp(14), dp(14), dp(14));
+        back.setPadding(dp(12), dp(12), dp(12), dp(12));
+        back.setBackground(M3.rippleCircle(0, M3.rippleColor(th, accent)));
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
         });
-        bar.addView(back, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        Fx.press(back);
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView title = tv("App packs", 20, th.text);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(0, -2, 1f);
+        ttlp.leftMargin = dp(4);
+        bar.addView(title, ttlp);
         TextView add = tv("New pack", 14, th.bg);
+        add.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         add.setGravity(Gravity.CENTER);
         add.setPadding(dp(18), dp(10), dp(18), dp(10));
-        GradientDrawable ag = new GradientDrawable();
-        ag.setColor(th.text);
-        ag.setCornerRadius(dp(20));
-        add.setBackground(ag);
+        add.setBackground(M3.rippleRounded(th.text, 0, 0, dp(22), M3.withAlpha(th.bg, 0x33)));
         add.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openEdit(null); }
+            @Override public void onClick(View v) { openEdit(null, v); }
         });
         Fx.press(add);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
-        alp.rightMargin = dp(20);
-        bar.addView(add, alp);
-        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(52)));
+        bar.addView(add, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView sv = new StretchScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -88,7 +91,7 @@ public class PacksActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), dp(40));
+        box.setPadding(dp(16), dp(8), dp(16), dp(40));
         sv.addView(box, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
@@ -106,11 +109,12 @@ public class PacksActivity extends Activity {
         overridePendingTransition(R.anim.fade_in, R.anim.slide_out_right);
     }
 
-    private void openEdit(String id) {
+    private void openEdit(String id, View origin) {
         Intent i = new Intent(this, PackEditActivity.class);
         if (id != null) i.putExtra("id", id);
+        M3.putOrigin(i, origin);
         startActivity(i);
-        overridePendingTransition(R.anim.slide_in_right, R.anim.fade_out);
+        overridePendingTransition(0, 0);
     }
 
     private void load() {
@@ -136,6 +140,7 @@ public class PacksActivity extends Activity {
         TextView intro = tv("Group apps and give them one shared daily limit. When the combined time of all of them "
                 + "reaches it, every app in the pack locks until midnight.", 13, th.sub);
         intro.setLineSpacing(0, 1.2f);
+        intro.setPadding(dp(4), 0, dp(4), 0);
         box.addView(intro, new LinearLayout.LayoutParams(-2, -2));
         fadeIn(intro, 0);
 
@@ -170,7 +175,7 @@ public class PacksActivity extends Activity {
         int idx = 1;
         for (Usage.Pack k : packs) {
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-            cp.topMargin = dp(14);
+            cp.topMargin = dp(12);
             box.addView(card(k, Usage.packUsed(k, today), idx), cp);
             idx++;
         }
@@ -179,22 +184,21 @@ public class PacksActivity extends Activity {
     private void fadeIn(View v, int idx) {
         v.setAlpha(0f);
         v.setTranslationY(dp(14));
-        v.animate().alpha(1f).translationY(0f).setStartDelay(idx * 60L).setDuration(320).setInterpolator(decel).start();
+        v.animate().alpha(1f).translationY(0f).setStartDelay(idx * 55L).setDuration(320)
+                .setInterpolator(M3.EMPHASIZED_DECEL).start();
     }
 
     private View card(final Usage.Pack k, long used, int idx) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(18), dp(16), dp(18), dp(16));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(th.sheet);
-        bg.setCornerRadius(dp(18));
-        c.setBackground(bg);
+        c.setBackground(M3.surfaceCard(th, accent, dp(24), dp(1)));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView nm = tv(k.name, 17, th.text);
+        nm.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         nm.setSingleLine(true);
         nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(nm, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -215,7 +219,7 @@ public class PacksActivity extends Activity {
         track.setBackground(tg);
         final View fill = new View(this);
         GradientDrawable fg = new GradientDrawable();
-        fg.setColor(th.text);
+        fg.setColor(accent);
         fg.setCornerRadius(dp(4));
         fill.setBackground(fg);
         track.addView(fill, new FrameLayout.LayoutParams(0, -1));
@@ -223,14 +227,14 @@ public class PacksActivity extends Activity {
         trp.topMargin = dp(14);
         c.addView(track, trp);
 
-        final int delay = idx * 60 + 150;
+        final int delay = idx * 55 + 140;
         track.post(new Runnable() {
             @Override public void run() {
                 final int w = track.getWidth();
                 ValueAnimator a = ValueAnimator.ofFloat(0f, frac);
-                a.setDuration(700);
+                a.setDuration(650);
                 a.setStartDelay(delay);
-                a.setInterpolator(decel);
+                a.setInterpolator(M3.EMPHASIZED_DECEL);
                 a.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                     @Override public void onAnimationUpdate(ValueAnimator an) {
                         float f = (float) an.getAnimatedValue();
@@ -245,7 +249,7 @@ public class PacksActivity extends Activity {
 
         boolean locked = limMs > 0 && used >= limMs && !Usage.packIgnored(this, k.id);
         String st = locked ? "Locked until midnight"
-                : Usage.fmtRow(used) + " used · " + Usage.fmtShort(Math.max(0, limMs - used)) + " left";
+                : Usage.fmtRow(used) + " used \u00b7 " + Usage.fmtShort(Math.max(0, limMs - used)) + " left";
         TextView stv = tv(st, 13, locked ? th.text : th.sub);
         LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
         stp.topMargin = dp(10);
@@ -278,7 +282,7 @@ public class PacksActivity extends Activity {
         c.addView(icons, icp);
 
         c.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openEdit(k.id); }
+            @Override public void onClick(View v) { openEdit(k.id, v); }
         });
         Fx.press(c);
         if (locked) Fx.loop(fill, "alpha", 0.45f, 1f, 900);

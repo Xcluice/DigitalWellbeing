@@ -59,7 +59,7 @@ public class UpdateActivity extends Activity {
         if (url == null) url = Updater.forceUrl(this);
         if (notes == null) notes = Updater.forceNotes(this);
         if (build <= Updater.installed(this) && build > 0) {
-            startActivity(new Intent(this, StudyActivity.class));
+            startActivity(new Intent(this, MainActivity.class));
             finish();
             return;
         }
@@ -83,7 +83,7 @@ public class UpdateActivity extends Activity {
         tp.topMargin = (int) (18 * d);
         col.addView(title, tp);
 
-        sub = text("StudyWellbeing won't work until you update. "
+        sub = text("Digital Wellbeing won't work until you update. "
                 + (build > 0 ? "Build " + build + " is ready (you're on build " + Updater.installed(this) + ")."
                 : "A newer build is ready."), 14, Ui.MUTED);
         sub.setLineSpacing(0, 1.25f);
@@ -91,7 +91,6 @@ public class UpdateActivity extends Activity {
         sp.topMargin = (int) (10 * d);
         col.addView(sub, sp);
 
-        // "What's new" changelog card.
         notesCard = k.glowCard(Ui.BLUE);
         LinearLayout nHead = k.line();
         nHead.addView(new Ui.Icon(this, Ui.SPARKLE, Ui.BLUE, 13),
@@ -115,7 +114,7 @@ public class UpdateActivity extends Activity {
         bp.topMargin = (int) (22 * d);
         col.addView(button, bp);
 
-        status = text("Your timers, goals, and settings stay as they are.", 13, Ui.MUTED);
+        status = text("Your timers, packs, and settings stay as they are.", 13, Ui.MUTED);
         LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
         stp.topMargin = (int) (16 * d);
         col.addView(status, stp);

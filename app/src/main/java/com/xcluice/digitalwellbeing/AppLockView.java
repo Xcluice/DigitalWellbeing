@@ -2,11 +2,9 @@ package com.xcluice.digitalwellbeing;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -15,7 +13,7 @@ import android.widget.TextView;
 
 /**
  * "Timer is up" / "Pack is locked" screen. Drawn by the accessibility service as an overlay right on top
- * of the blocked app (instant), or hosted inside BlockActivity as a fallback. Grey / white / black only.
+ * of the blocked app (instant), or hosted inside BlockActivity as a fallback.
  */
 public class AppLockView extends FrameLayout {
     private final Runnable onClose, onIgnore;
@@ -29,6 +27,7 @@ public class AppLockView extends FrameLayout {
         this.onIgnore = onIgnore;
         d = c.getResources().getDisplayMetrics().density;
         Themes.T th = Themes.get(c);
+        int acc = Usage.accent(c);
 
         PackageManager pm = c.getPackageManager();
         String label = pkg;
@@ -41,7 +40,7 @@ public class AppLockView extends FrameLayout {
         Usage.Pack pack = Usage.pack(c, packId);
 
         setBackgroundColor(th.bg);
-        setClickable(true); // swallow touches so nothing leaks through to the blocked app
+        setClickable(true);
         setFocusable(true);
         setFocusableInTouchMode(true);
 
@@ -59,9 +58,7 @@ public class AppLockView extends FrameLayout {
         holder.setTag("holder");
 
         title = new TextView(c);
-        final boolean study = Study.LOCK.equals(packId);
-        final boolean focusing = study && Study.focusRunning(getContext());
-        title.setText(focusing ? "Stay with it" : study ? "Earn " + label + " first" : pack != null ? pack.name + " pack is locked" : label + " timer is up");
+        title.setText(pack != null ? pack.name + " pack is locked" : label + " timer is up");
         title.setTextColor(th.text);
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
@@ -70,11 +67,7 @@ public class AppLockView extends FrameLayout {
         root.addView(title, tp);
 
         sub = new TextView(c);
-        sub.setText(focusing
-                ? label + " is locked until your focus session ends."
-                : study
-                ? "You have no earned screen time left. Finish a study goal to unlock it."
-                : pack != null
+        sub.setText(pack != null
                 ? "Your " + pack.pkgs.size() + " apps in this pack have used their combined limit of "
                         + Usage.fmtTotal(pack.limit * 60000L) + " today. The timer resets at midnight."
                 : "You've reached your daily limit of " + Usage.fmtTotal(lim * 60000L)
@@ -88,22 +81,14 @@ public class AppLockView extends FrameLayout {
         root.addView(sub, sp);
 
         close = new TextView(c);
-        close.setText(focusing ? "Back to focus" : study ? "Open my goals" : "Close app");
+        close.setText("Close app");
         close.setTextColor(th.bg);
         close.setTextSize(15);
         close.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.text);
-        g.setCornerRadius(24 * d);
-        close.setBackground(g);
-        close.setPadding((int) (40 * d), (int) (13 * d), (int) (40 * d), (int) (13 * d));
+        close.setBackground(M3.rippleRounded(th.text, 0, 0, 26 * d, M3.withAlpha(th.bg, 0x33)));
+        close.setPadding((int) (40 * d), (int) (14 * d), (int) (40 * d), (int) (14 * d));
         close.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) {
-                closeIt();
-                if (study) getContext().startActivity(new android.content.Intent(getContext(),
-                        focusing ? FocusActivity.class : StudyActivity.class)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            }
+            @Override public void onClick(View v) { closeIt(); }
         });
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
         cp.topMargin = (int) (44 * d);
@@ -113,14 +98,14 @@ public class AppLockView extends FrameLayout {
         ignore.setText(pack != null ? "Ignore pack for today" : "Ignore timer for today");
         ignore.setTextColor(th.sub);
         ignore.setTextSize(14);
-        ignore.setPadding((int) (20 * d), (int) (16 * d), (int) (20 * d), (int) (16 * d));
+        ignore.setBackground(M3.rippleRounded(0, 0, 0, 20 * d, M3.rippleColor(th, acc)));
+        ignore.setPadding((int) (20 * d), (int) (14 * d), (int) (20 * d), (int) (14 * d));
         ignore.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { if (AppLockView.this.onIgnore != null) AppLockView.this.onIgnore.run(); }
         });
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-2, -2);
         ip.topMargin = (int) (8 * d);
         root.addView(ignore, ip);
-        if (study) ignore.setVisibility(View.GONE); // earned time has no "ignore for today"
 
         addView(new Fx.Particles(c, th.text, 22), new LayoutParams(-1, -1));
         addView(root, new LayoutParams(-1, -1));
@@ -148,7 +133,6 @@ public class AppLockView extends FrameLayout {
         View holder = findViewWithTag("holder");
         if (holder != null) Fx.loop(holder, "translationY", -5 * d, 5 * d, 2000);
 
-        // Entrance motion: icon pops in, then the text and buttons rise one after another.
         icon.setAlpha(0f);
         icon.setScaleX(0.5f);
         icon.setScaleY(0.5f);
@@ -158,8 +142,8 @@ public class AppLockView extends FrameLayout {
         for (int i = 0; i < rise.length; i++) {
             rise[i].setAlpha(0f);
             rise[i].setTranslationY(22 * d);
-            rise[i].animate().alpha(1f).translationY(0f).setStartDelay(200 + i * 100L).setDuration(380)
-                    .setInterpolator(new DecelerateInterpolator(1.8f)).start();
+            rise[i].animate().alpha(1f).translationY(0f).setStartDelay(200 + i * 90L).setDuration(360)
+                    .setInterpolator(M3.EMPHASIZED_DECEL).start();
         }
     }
 }
