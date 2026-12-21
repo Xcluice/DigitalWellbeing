@@ -49,6 +49,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     static final int C_LINK = 0xFF8AB4F8;
@@ -67,14 +70,17 @@ public class MainActivity extends Activity {
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Map<String, Meta> metaCache = new HashMap<>();
+    private final ExecutorService bg = Executors.newFixedThreadPool(2);
+    private final Map<String, Meta> metaCache = new ConcurrentHashMap<>();
+    private final Map<Long, Map<String, long[]>> weekCache = new ConcurrentHashMap<>();
     private Map<String, long[]> weekData = new HashMap<>();
-    private final Map<Long, Map<Integer, Long>> dayNetCache = new HashMap<>();
+    private final Map<Long, Map<Integer, Long>> dayNetCache = new ConcurrentHashMap<>();
     private final Map<Integer, TextView> rowLiveViews = new HashMap<>();
     private final Map<Integer, TextView> rowDataViews = new HashMap<>();
     private final Map<Integer, Long> prevUidBytes = new HashMap<>();
     private long loadedWeek = -1;
     private long lastTodayNetLoad = 0;
+    private volatile int loadGen = 0;
     private Calendar sel = Usage.midnight(Calendar.getInstance());
 
     private float d;
@@ -239,11 +245,9 @@ public class MainActivity extends Activity {
         heroCard.setPadding(dp(16), dp(16), dp(16), dp(10));
         heroCard.setBackground(M3.container(th, dp(28), dp(1)));
 
-        // GlassWire-style live throughput bar in front of total data & time
         liveNetView = new LiveNetView(this, th, acc);
         heroCard.addView(liveNetView, new LinearLayout.LayoutParams(-1, -2));
 
-        // Day Data Used (in front of) Day Screen Time
         LinearLayout summaryRow = new LinearLayout(this);
         summaryRow.setOrientation(LinearLayout.HORIZONTAL);
         summaryRow.setGravity(Gravity.CENTER);
@@ -317,13 +321,20 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        new Thread(new Runnable() {
+        bg.execute(new Runnable() {
             @Override public void run() { Notifs.scheduleAll(MainActivity.this); }
-        }).start();
+        });
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopTicker();
+        bg.shutdownNow();
+        super.onDestroy();
     }
 
     private TextView pill(String s) {
@@ -416,7 +427,6 @@ public class MainActivity extends Activity {
                 : android.R.style.Theme_DeviceDefault_Dialog_Alert;
     }
 
-    /** M3 modal bottom sheet with 28dp top corners and pill drag handle. */
     private Dialog sheet(View content, int maxHeight) {
         final Dialog dg = new Dialog(this);
         dg.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -483,7 +493,7 @@ public class MainActivity extends Activity {
                     else if (id == 3) openPacks();
                     else if (id == 4) showShorts();
                     else if (id == 5) checkUpdate(true);
-                    else { loadedWeek = -1; dayNetCache.clear(); load(); }
+                    else { loadedWeek = -1; weekCache.clear(); dayNetCache.clear(); load(); }
                 }
             });
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
@@ -533,9 +543,9 @@ public class MainActivity extends Activity {
                     @Override public void onClick(View v) {
                         Themes.set(MainActivity.this, idx);
                         dg[0].dismiss();
-                        new Thread(new Runnable() {
+                        bg.execute(new Runnable() {
                             @Override public void run() { DWWidget.refreshAll(MainActivity.this); }
-                        }).start();
+                        });
                         recreate();
                     }
                 });
@@ -601,20 +611,52 @@ public class MainActivity extends Activity {
         permView.setVisibility(View.GONE);
         contentView.setVisibility(View.VISIBLE);
         final long ws = Usage.weekStart(sel).getTimeInMillis();
-        final boolean sameWeek = ws == loadedWeek;
-        final boolean recent = sameWeek && System.currentTimeMillis() - lastLoad < 20000L;
-        if ((sameWeek && !isTodayWeek(ws)) || recent) { render(); return; }
-        new Thread(new Runnable() {
+        final boolean todayWeek = isTodayWeek(ws);
+        final boolean recent = ws == loadedWeek && System.currentTimeMillis() - lastLoad < 20000L;
+
+        // 1) Instant RAM hit
+        Map<String, long[]> mem = weekCache.get(ws);
+        if (mem != null && (!todayWeek || recent)) {
+            weekData = mem;
+            loadedWeek = ws;
+            render();
+            prefetchPrevWeek(ws);
+            return;
+        }
+
+        // 2) Instant on-disk archive preview so cold start renders in <20ms
+        if (mem != null) {
+            weekData = mem;
+            loadedWeek = ws;
+            render();
+        } else {
+            Map<String, long[]> disk = Usage.weekFastCached(this, ws);
+            if (disk != null) {
+                weekData = disk;
+                loadedWeek = ws;
+                render();
+            }
+        }
+
+        final int gen = ++loadGen;
+        final int idx = dayIdx();
+        bg.execute(new Runnable() {
             @Override public void run() {
                 final Map<String, long[]> data = Usage.week(MainActivity.this, ws);
+                weekCache.put(ws, data);
+                // Pre-warm metadata ONLY for apps visible on the selected day (fast!)
                 PackageManager pm = getPackageManager();
-                for (String p : data.keySet()) ensureMeta(pm, p);
+                for (Map.Entry<String, long[]> en : data.entrySet()) {
+                    if (en.getValue()[idx] >= 60000) ensureMeta(pm, en.getKey());
+                }
                 ui.post(new Runnable() {
                     @Override public void run() {
+                        if (gen != loadGen) return;
                         weekData = data;
                         loadedWeek = ws;
                         lastLoad = System.currentTimeMillis();
                         render();
+                        prefetchPrevWeek(ws);
                     }
                 });
                 if (System.currentTimeMillis() - lastWidget > 60000L) {
@@ -622,32 +664,55 @@ public class MainActivity extends Activity {
                     DWWidget.refreshAll(MainActivity.this);
                 }
             }
-        }).start();
+        });
+    }
+
+    /** Quietly warms the previous week in RAM so tapping '<' feels instant. */
+    private void prefetchPrevWeek(long ws) {
+        final long prevWs = ws - 7L * 86400000L;
+        if (weekCache.containsKey(prevWs)) return;
+        bg.execute(new Runnable() {
+            @Override public void run() {
+                if (weekCache.containsKey(prevWs)) return;
+                Map<String, long[]> prev = Usage.week(MainActivity.this, prevWs);
+                weekCache.put(prevWs, prev);
+            }
+        });
     }
 
     private void ensureDayNet(final long dayStart) {
-        boolean today = dayStart == Usage.midnight(Calendar.getInstance()).getTimeInMillis();
+        final boolean today = dayStart == Usage.midnight(Calendar.getInstance()).getTimeInMillis();
         Map<Integer, Long> cached = dayNetCache.get(dayStart);
         if (cached != null && (!today || System.currentTimeMillis() - lastTodayNetLoad < 20000L)) {
             applyDayNet(dayStart, cached);
             return;
         }
-        new Thread(new Runnable() {
+        if (!today) {
+            Map<Integer, Long> diskNet = HistoryStore.getDayNet(this, dayStart);
+            if (diskNet != null) {
+                dayNetCache.put(dayStart, diskNet);
+                applyDayNet(dayStart, diskNet);
+                return;
+            }
+        }
+        bg.execute(new Runnable() {
             @Override public void run() {
                 final Map<Integer, Long> net = NetUsage.queryAllForDay(MainActivity.this, dayStart, dayStart + 86400000L);
+                dayNetCache.put(dayStart, net);
+                if (!today && !net.isEmpty()) {
+                    HistoryStore.putDayNet(MainActivity.this, dayStart, net);
+                    HistoryStore.flushAsync(MainActivity.this);
+                }
                 ui.post(new Runnable() {
                     @Override public void run() {
-                        dayNetCache.put(dayStart, net);
-                        if (dayStart == Usage.midnight(Calendar.getInstance()).getTimeInMillis()) {
-                            lastTodayNetLoad = System.currentTimeMillis();
-                        }
+                        if (today) lastTodayNetLoad = System.currentTimeMillis();
                         if (sel.getTimeInMillis() == dayStart) {
                             applyDayNet(dayStart, net);
                         }
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void applyDayNet(long dayStart, Map<Integer, Long> net) {
@@ -665,7 +730,7 @@ public class MainActivity extends Activity {
         return ws == Usage.weekStart(Calendar.getInstance()).getTimeInMillis();
     }
 
-    private synchronized Meta ensureMeta(PackageManager pm, String p) {
+    private Meta ensureMeta(PackageManager pm, String p) {
         Meta m = metaCache.get(p);
         if (m != null) return m;
         m = new Meta();
@@ -673,8 +738,9 @@ public class MainActivity extends Activity {
             ApplicationInfo ai = pm.getApplicationInfo(p, 0);
             m.uid = ai.uid;
             m.label = String.valueOf(pm.getApplicationLabel(ai));
-            m.icon = pm.getApplicationIcon(ai);
-            m.color = dominant(pm.getApplicationIcon(ai));
+            Drawable ic = pm.getApplicationIcon(ai);
+            m.icon = ic;
+            m.color = dominant(ic);
             m.sys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
                     && (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
         } catch (Exception e) {
@@ -1107,9 +1173,9 @@ public class MainActivity extends Activity {
                     @Override public void onClick(android.content.DialogInterface d2, int w) {
                         Usage.setColors(MainActivity.this, acc[0], low[0], high[0]);
                         render();
-                        new Thread(new Runnable() {
+                        bg.execute(new Runnable() {
                             @Override public void run() { DWWidget.refreshAll(MainActivity.this); }
-                        }).start();
+                        });
                     }
                 })
                 .setNeutralButton("Reset", new android.content.DialogInterface.OnClickListener() {
@@ -1127,7 +1193,7 @@ public class MainActivity extends Activity {
         lastCheck = System.currentTimeMillis();
         final long t0 = lastCheck;
         if (manual) checking.setVisibility(View.VISIBLE);
-        new Thread(new Runnable() {
+        bg.execute(new Runnable() {
             @Override public void run() {
                 try {
                     final Updater.Info info = Updater.fetch();
@@ -1153,7 +1219,7 @@ public class MainActivity extends Activity {
                     });
                 }
             }
-        }).start();
+        });
     }
 
     private void after(long t0, boolean manual, final Runnable r) {
@@ -1522,7 +1588,7 @@ public class MainActivity extends Activity {
                     .setInterpolator(M3.EMPHASIZED_DECEL).start();
         }
 
-        new Thread(new Runnable() {
+        bg.execute(new Runnable() {
             @Override public void run() {
                 long u = 0;
                 try {
@@ -1537,7 +1603,7 @@ public class MainActivity extends Activity {
                     @Override public void run() { used[0] = uu; refresh.run(); }
                 });
             }
-        }).start();
+        });
     }
 
     private void askService() {
@@ -1555,7 +1621,7 @@ public class MainActivity extends Activity {
 
     static int dominant(Drawable d) {
         try {
-            int s = 24;
+            int s = 16;
             Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(b);
             d.setBounds(0, 0, s, s);
@@ -1592,7 +1658,7 @@ public class MainActivity extends Activity {
 
     // ---- Secret: choose which apps are excluded from the stats
     private void openManager() {
-        new Thread(new Runnable() {
+        bg.execute(new Runnable() {
             @Override public void run() {
                 PackageManager pm = getPackageManager();
                 final List<String[]> apps = new ArrayList<>();
@@ -1606,7 +1672,7 @@ public class MainActivity extends Activity {
                     @Override public void run() { showManager(apps); }
                 });
             }
-        }).start();
+        });
     }
 
     private void showManager(final List<String[]> apps) {
@@ -1629,9 +1695,9 @@ public class MainActivity extends Activity {
                     @Override public void onClick(android.content.DialogInterface dlg, int w) {
                         Usage.saveHidden(MainActivity.this, hid);
                         render();
-                        new Thread(new Runnable() {
+                        bg.execute(new Runnable() {
                             @Override public void run() { DWWidget.refreshAll(MainActivity.this); }
-                        }).start();
+                        });
                     }
                 })
                 .setNegativeButton("Cancel", null)
