@@ -2,13 +2,16 @@ package com.xcluice.digitalwellbeing;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -26,13 +29,24 @@ public class AppDetailActivity extends Activity {
     private Themes.T th;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String pkg = "", label = "";
+    private int uid = -1;
     private int color = 0xFF8AB4F8, accent;
     private Calendar day;
     private float d;
-    private TextView dataHeroTv, totalTv, opensTv, peakTv, dateTv;
+    private TextView liveHeroTv, dataHeroTv, totalTv, opensTv, peakTv, dateTv;
     private ImageView prev, next;
     private HourChart chart;
     private TextView bgTv, bgSub, fgTv, lastTv, mobNote;
+
+    private long prevUidBytes = -1, prevTickMs = 0;
+    private boolean tickerOn = false;
+    private final Runnable liveTicker = new Runnable() {
+        @Override public void run() {
+            if (!tickerOn) return;
+            tickLive();
+            ui.postDelayed(this, 1000L);
+        }
+    };
 
     private int dp(float v) { return (int) (v * d + 0.5f); }
 
@@ -62,9 +76,11 @@ public class AppDetailActivity extends Activity {
         Drawable icon = null;
         label = pkg;
         try {
-            label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
-            icon = pm.getApplicationIcon(pkg);
-            color = MainActivity.dominant(pm.getApplicationIcon(pkg));
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            uid = ai.uid;
+            label = String.valueOf(pm.getApplicationLabel(ai));
+            icon = pm.getApplicationIcon(ai);
+            color = MainActivity.dominant(pm.getApplicationIcon(ai));
         } catch (Exception ignored) {}
 
         LinearLayout root = new LinearLayout(this);
@@ -117,9 +133,22 @@ public class AppDetailActivity extends Activity {
         head.addView(name, np);
         hero.addView(head);
 
+        // Metrics row: [GlassWire live KB/s]  [Data used]  [App time used]
         LinearLayout metricRow = new LinearLayout(this);
         metricRow.setOrientation(LinearLayout.HORIZONTAL);
         metricRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        liveHeroTv = tv("0 KB/s", 12, th.sub);
+        liveHeroTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        liveHeroTv.setPadding(dp(9), dp(5), dp(9), dp(5));
+        GradientDrawable lbg = new GradientDrawable();
+        lbg.setColor(M3.blend(th.bg, accent, th.light ? 0.08f : 0.12f));
+        lbg.setCornerRadius(dp(14));
+        liveHeroTv.setBackground(lbg);
+        LinearLayout.LayoutParams lhp = new LinearLayout.LayoutParams(-2, -2);
+        lhp.rightMargin = dp(8);
+        metricRow.addView(liveHeroTv, lhp);
+
         dataHeroTv = tv("0 KB", 15, th.text);
         dataHeroTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         dataHeroTv.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -261,6 +290,47 @@ public class AppDetailActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        startTicker();
+    }
+
+    @Override
+    protected void onPause() {
+        stopTicker();
+        super.onPause();
+    }
+
+    private void startTicker() {
+        if (tickerOn || uid < 0) return;
+        tickerOn = true;
+        prevUidBytes = NetUsage.uidBytesNow(uid);
+        prevTickMs = SystemClock.elapsedRealtime();
+        ui.removeCallbacks(liveTicker);
+        ui.postDelayed(liveTicker, 1000L);
+    }
+
+    private void stopTicker() {
+        tickerOn = false;
+        ui.removeCallbacks(liveTicker);
+    }
+
+    private void tickLive() {
+        if (liveHeroTv == null || uid < 0 || !isToday()) return;
+        long now = SystemClock.elapsedRealtime();
+        double sec = prevTickMs > 0 && now > prevTickMs ? (now - prevTickMs) / 1000.0 : 1.0;
+        long cur = NetUsage.uidBytesNow(uid);
+        long bps = 0L;
+        if (cur >= 0) {
+            if (prevUidBytes >= 0 && cur >= prevUidBytes) bps = (long) ((cur - prevUidBytes) / sec);
+            prevUidBytes = cur;
+        }
+        prevTickMs = now;
+        liveHeroTv.setText(NetUsage.fmtRate(bps));
+        liveHeroTv.setTextColor(bps > 0 ? accent : th.sub);
+    }
+
+    @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         load();
@@ -301,8 +371,10 @@ public class AppDetailActivity extends Activity {
 
     private void load() {
         final long start = day.getTimeInMillis();
-        dateTv.setText(isToday() ? "Today" : new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(day.getTime()));
-        next.setVisibility(isToday() ? View.INVISIBLE : View.VISIBLE);
+        boolean today = isToday();
+        dateTv.setText(today ? "Today" : new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(day.getTime()));
+        next.setVisibility(today ? View.INVISIBLE : View.VISIBLE);
+        if (liveHeroTv != null) liveHeroTv.setVisibility(today && uid >= 0 ? View.VISIBLE : View.GONE);
         new Thread(new Runnable() {
             @Override public void run() {
                 final Usage.Detail det = Usage.detail(AppDetailActivity.this, pkg, start);

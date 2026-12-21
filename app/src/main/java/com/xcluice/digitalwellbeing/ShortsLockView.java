@@ -9,7 +9,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -160,10 +159,7 @@ public class ShortsLockView extends FrameLayout {
         ok.setTextColor(th.bg);
         ok.setTextSize(16);
         ok.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(th.text);
-        g.setCornerRadius(26 * d);
-        ok.setBackground(g);
+        ok.setBackground(M3.rippleRounded(th.text, 0, 0, 26 * d, M3.withAlpha(th.bg, 0x33)));
         ok.setPadding((int) (56 * d), (int) (14 * d), (int) (56 * d), (int) (14 * d));
         ok.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { close(); }
