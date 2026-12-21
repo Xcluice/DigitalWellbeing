@@ -85,8 +85,7 @@ final class M3 {
 
     /** M3 surface card with subtle hairline border and bounded ink ripple. */
     static Drawable surfaceCard(Themes.T th, int accent, float radiusPx, int strokePx) {
-        int stroke = withAlpha(th.div, th.light ? 0x99 : 0x77);
-        return rippleRounded(th.sheet, stroke, strokePx, radiusPx, rippleColor(th, accent));
+        return rippleRounded(th.sheet, rimColor(th), strokePx, radiusPx, rippleColor(th, accent));
     }
 
     /** M3 non-interactive surface container (hero card, chart card). */
@@ -94,8 +93,13 @@ final class M3 {
         GradientDrawable g = new GradientDrawable();
         g.setColor(th.sheet);
         g.setCornerRadius(radiusPx);
-        if (strokePx > 0) g.setStroke(strokePx, withAlpha(th.div, th.light ? 0x99 : 0x77));
+        if (strokePx > 0) g.setStroke(strokePx, rimColor(th));
         return g;
+    }
+
+    /** Lit edge: a white hairline on dark themes so black shadows still separate the card. */
+    static int rimColor(Themes.T th) {
+        return th.light ? withAlpha(th.div, 0x99) : 0x33FFFFFF;
     }
 
     /**
