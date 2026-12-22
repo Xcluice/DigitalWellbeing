@@ -232,6 +232,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(-2, -2);
         pbp.topMargin = dp(28);
         permView.addView(pb, pbp);
+        // Android 13+ blocks this toggle for sideloaded APKs until the user allows restricted settings
+        if (android.os.Build.VERSION.SDK_INT >= 33) addRestrictedHelp();
         holder.addView(permView, new FrameLayout.LayoutParams(-1, -2));
 
         // ---- Content view
@@ -564,6 +566,47 @@ public class MainActivity extends Activity {
         int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.78f);
         dg[0] = sheet(sv, maxH);
         dg[0].show();
+    }
+
+    private void addRestrictedHelp() {
+        final LinearLayout help = new LinearLayout(this);
+        help.setOrientation(LinearLayout.VERTICAL);
+        help.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView title = tv("Toggle blocked or greyed out?", 16, th.text);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setGravity(Gravity.CENTER);
+        help.addView(title);
+        String[] steps = {
+                "1.  Tap Open settings and try the toggle once",
+                "2.  Come back and tap Open app info",
+                "3.  Tap the \u22ee menu, then Allow restricted settings",
+                "4.  Turn on Usage access"};
+        for (int i = 0; i < steps.length; i++) {
+            TextView t = tv(steps[i], 14, th.sub);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(10);
+            help.addView(t, lp);
+            t.setAlpha(0f);
+            t.setTranslationX(dp(24));
+            t.animate().alpha(1f).translationX(0f).setStartDelay(250 + i * 110L).setDuration(320).start();
+        }
+        TextView info = pill("Open app info");
+        info.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", getPackageName(), null)));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Open Settings > Apps > Digital Wellbeing", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-2, -2);
+        ip.topMargin = dp(22);
+        help.addView(info, ip);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+        hp.topMargin = dp(40);
+        permView.addView(help, hp);
     }
 
     private void openAccessSettings() {
